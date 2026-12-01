@@ -3,6 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import Handlebars from 'handlebars';
 import type { N8nNodeSpec } from './types.js';
+import { buildNodeVersionView } from './version-view.js';
 
 // Story 5.1c: render the Handlebars templates under templates/n8n-adapter/
 // against a `N8nNodeSpec` and write the resulting n8n community node
@@ -143,6 +144,10 @@ export async function generateN8nNode(opts: GenerateN8nNodeOptions): Promise<Gen
   await fs.mkdir(outputDir, { recursive: true });
 
   const tpl = await loadTemplates();
+  // The node template renders its version list and per-version dropdowns from a view
+  // derived here, so the spec keeps describing WHAT the node offers and not how
+  // n8n's versioning is spelled.
+  const nodeContext = { ...spec, ...buildNodeVersionView(spec) };
 
   const writes: Array<{ rel: string; content: string }> = [
     { rel: 'package.json', content: tpl.packageJson(spec) },
@@ -152,7 +157,7 @@ export async function generateN8nNode(opts: GenerateN8nNodeOptions): Promise<Gen
     { rel: 'index.ts', content: tpl.index(spec) },
     {
       rel: path.posix.join('nodes', spec.className, `${spec.className}.node.ts`),
-      content: tpl.node(spec),
+      content: tpl.node(nodeContext),
     },
     {
       rel: path.posix.join('credentials', `${spec.credentialClassName}.credentials.ts`),

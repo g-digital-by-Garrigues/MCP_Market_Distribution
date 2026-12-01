@@ -37,6 +37,17 @@ See the full lifecycle guide at: https://github.com/g-digital-by-Garrigues/MCP_M
 |---|---|
 {{#each operations}}| `{{this.name}}` | {{mdCell this.description}} |
 {{/each}}
+{{#if retiredOperations}}
+
+### Retired operations
+
+These are no longer offered when you add the node to a workflow. A node you saved while they existed keeps them: n8n runs every node on the node version it was built with.
+
+| Operation | Kept up to node version | Description |
+|---|---|---|
+{{#each retiredOperations}}| `{{this.operation.name}}` | {{this.lastVersion}} | {{mdCell this.operation.description}} |
+{{/each}}
+{{/if}}
 
 ## Credentials
 

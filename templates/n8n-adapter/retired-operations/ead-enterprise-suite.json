@@ -1,0 +1,268 @@
+{
+  "schema_version": 1,
+  "mcp_name": "ead-enterprise-suite",
+  "retired": [
+    {
+      "lastVersion": 1,
+      "retiredIn": "2.1.0",
+      "resource": {
+        "value": "caseFile",
+        "displayName": "Case File"
+      },
+      "operation": {
+        "name": "case_file_delete",
+        "displayName": "Delete Case File",
+        "description": "Deletes a case file and everything filed inside it — evidence groups, dossiers, notifications and their certificates. Irreversible, with no confirmation step and no recycle bin. Requires: caseFileId. Returns no body (HTTP 204); confirm with case_file_list. Do not call it to 'clean up' unless the user asked for that case file to be destroyed.",
+        "properties": [
+          {
+            "name": "caseFileId",
+            "displayName": "Case File ID",
+            "type": "string",
+            "default": "",
+            "showForOperation": "case_file_delete",
+            "required": true
+          }
+        ],
+        "httpMethod": "DELETE",
+        "httpUrlTemplate": "/case-files/{caseFileId}"
+      }
+    },
+    {
+      "lastVersion": 1,
+      "retiredIn": "2.1.0",
+      "resource": {
+        "value": "idVerification",
+        "displayName": "Identity Verification"
+      },
+      "operation": {
+        "name": "id_verification_contract_url",
+        "displayName": "Id Verification Contract Url",
+        "description": "Retrieves the signed identity-verification contract for one completed verification. Requires: verificationId — the ID you generated for id_verification_video_create, or an ID from id_verification_list. NOTE: the OpenAPI specification declares a 200 response with NO body for this operation, so the exact payload is undeclared and has not been observed against a working deployment; inspect what comes back rather than assuming a particular field. PERMIT-GATED: returns 403 with code NoIdVerificationsPermit when profile_get reports permit.idVerifications === false. Signing the contract requires two live OTPs and is deliberately not exposed as a tool.",
+        "properties": [
+          {
+            "name": "verificationId",
+            "displayName": "Verification ID",
+            "type": "string",
+            "default": "",
+            "showForOperation": "id_verification_contract_url",
+            "required": true
+          }
+        ],
+        "httpMethod": "GET",
+        "httpUrlTemplate": "/id-verifications/{verificationId}/download-contract"
+      }
+    },
+    {
+      "lastVersion": 1,
+      "retiredIn": "2.1.0",
+      "resource": {
+        "value": "idVerification",
+        "displayName": "Identity Verification"
+      },
+      "operation": {
+        "name": "id_verification_list",
+        "displayName": "List Id Verification",
+        "description": "Lists the identity verifications belonging to a user, with the outcome of each. Requires: userId (from profile_get). Items are { ID, email, name, firstSurname, secondSurname, status, identificationType, createdAt, createdBy, rejectedReason, rejectedContext }, so this is where you read whether a verification succeeded and, when it did not, why. Supports filter, order and page. This is the only way to observe an id_verification_video_create, which returns no body. PERMIT-GATED: returns 403 with code NoIdVerificationsPermit when profile_get reports permit.idVerifications === false.",
+        "properties": [
+          {
+            "name": "userId",
+            "displayName": "User ID",
+            "type": "string",
+            "default": "",
+            "showForOperation": "id_verification_list",
+            "required": true
+          },
+          {
+            "name": "filter",
+            "displayName": "Filter",
+            "type": "json",
+            "default": {},
+            "showForOperation": "id_verification_list"
+          },
+          {
+            "name": "order",
+            "displayName": "Order",
+            "type": "json",
+            "default": {},
+            "showForOperation": "id_verification_list",
+            "description": "Sort direction / ordering for the results."
+          },
+          {
+            "name": "page",
+            "displayName": "Page",
+            "type": "json",
+            "default": {},
+            "showForOperation": "id_verification_list",
+            "description": "Zero-based page number for paginated results (e.g. 0 for the first page)."
+          }
+        ],
+        "httpMethod": "GET",
+        "httpUrlTemplate": "/users/{userId}/id-verifications"
+      },
+      "jsonNames": [
+        "filter",
+        "order",
+        "page"
+      ]
+    },
+    {
+      "lastVersion": 1,
+      "retiredIn": "2.1.0",
+      "resource": {
+        "value": "idVerification",
+        "displayName": "Identity Verification"
+      },
+      "operation": {
+        "name": "id_verification_video_create",
+        "displayName": "Create Id Verification Video",
+        "description": "Starts a REMOTE VIDEO identity verification for one person: the platform contacts them and runs the identification session. Requires: ID (UUID v4 you generate), name, firstSurname, email, phonePrefix and phoneNumber. phonePrefix must include the leading + (for example '+34'). secondSurname is optional. Returns HTTP 201 with NO body, so keep the ID you generated — it is the verificationId, and id_verification_list is the only way to read the outcome. PERMIT-GATED: call profile_get first and check permit.idVerifications; if it is false every call here returns 403 with code NoIdVerificationsPermit and no argument change will help, so report it rather than retrying. Presential (in-person) identity verification is deprecated upstream and deliberately not exposed.",
+        "properties": [
+          {
+            "name": "id",
+            "displayName": "ID",
+            "type": "string",
+            "default": "",
+            "showForOperation": "id_verification_video_create",
+            "description": "UUID v4 identifier. Leave empty — the node generates it automatically."
+          },
+          {
+            "name": "name",
+            "displayName": "Name",
+            "type": "string",
+            "default": "",
+            "showForOperation": "id_verification_video_create",
+            "required": true
+          },
+          {
+            "name": "firstSurname",
+            "displayName": "First Surname",
+            "type": "string",
+            "default": "",
+            "showForOperation": "id_verification_video_create",
+            "required": true
+          },
+          {
+            "name": "secondSurname",
+            "displayName": "Second Surname",
+            "type": "string",
+            "default": "",
+            "showForOperation": "id_verification_video_create"
+          },
+          {
+            "name": "email",
+            "displayName": "Email",
+            "type": "string",
+            "default": "",
+            "showForOperation": "id_verification_video_create",
+            "required": true
+          },
+          {
+            "name": "phonePrefix",
+            "displayName": "Phone Prefix",
+            "type": "string",
+            "default": "",
+            "showForOperation": "id_verification_video_create",
+            "required": true,
+            "description": "International dialling prefix for the phone (e.g. 34 for Spain). REQUIRED whenever a phone is used — OTP or WhatsApp delivery, and ADVANCED signatures."
+          },
+          {
+            "name": "phoneNumber",
+            "displayName": "Phone Number",
+            "type": "string",
+            "default": "",
+            "showForOperation": "id_verification_video_create",
+            "required": true,
+            "description": "Phone number. REQUIRED when the signature request uses signatureType ADVANCED (set in the Create Signature Request step); optional otherwise."
+          }
+        ],
+        "httpMethod": "POST",
+        "httpUrlTemplate": "/video-id-verifications"
+      },
+      "autoIdField": "verificationId"
+    },
+    {
+      "lastVersion": 1,
+      "retiredIn": "2.1.0",
+      "resource": {
+        "value": "evidence",
+        "displayName": "Evidence"
+      },
+      "operation": {
+        "name": "large_evidence_upload_initiate",
+        "displayName": "Initiate Large Evidence Upload",
+        "description": "Performs the large_evidence_upload_initiate operation against the GoCertius API. Review the API documentation for full field details.",
+        "properties": [
+          {
+            "name": "caseFileId",
+            "displayName": "Case File ID",
+            "type": "string",
+            "default": "",
+            "showForOperation": "large_evidence_upload_initiate",
+            "required": true
+          },
+          {
+            "name": "evidenceGroupId",
+            "displayName": "Evidence Group ID",
+            "type": "string",
+            "default": "",
+            "showForOperation": "large_evidence_upload_initiate",
+            "required": true
+          },
+          {
+            "name": "id",
+            "displayName": "ID",
+            "type": "string",
+            "default": "",
+            "showForOperation": "large_evidence_upload_initiate",
+            "description": "UUID v4 identifier. Leave empty — the node generates it automatically."
+          },
+          {
+            "name": "evidenceId",
+            "displayName": "Evidence ID",
+            "type": "string",
+            "default": "",
+            "showForOperation": "large_evidence_upload_initiate",
+            "required": true
+          },
+          {
+            "name": "totalSizeMB",
+            "displayName": "Total Size MB",
+            "type": "number",
+            "default": 0,
+            "showForOperation": "large_evidence_upload_initiate",
+            "required": true,
+            "numberConstraints": {
+              "minValue": 1
+            }
+          },
+          {
+            "name": "title",
+            "displayName": "Title",
+            "type": "string",
+            "default": "",
+            "showForOperation": "large_evidence_upload_initiate",
+            "required": true
+          },
+          {
+            "name": "fileName",
+            "displayName": "File Name",
+            "type": "string",
+            "default": "",
+            "showForOperation": "large_evidence_upload_initiate",
+            "required": true
+          },
+          {
+            "name": "capturedAt",
+            "displayName": "Captured At",
+            "type": "string",
+            "default": "",
+            "showForOperation": "large_evidence_upload_initiate",
+            "required": true
+          }
+        ],
+        "httpMethod": "POST",
+        "httpUrlTemplate": "/case-files/{caseFileId}/evidence-groups/{evidenceGroupId}/large-evidence-uploads"
+      }
+    }
+  ]
+}

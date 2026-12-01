@@ -161,7 +161,7 @@ This regenerates atomically, at the version it read from `package.json`:
 
 **Why this is non-negotiable:** every artifact must declare the same version. Bumping only `package.json` and skipping prep will publish to npm fine but fail (silently in some cases) at the MCP Registry, Smithery, or n8n.
 
-**Check that `n8n-node/` was actually written.** `prep-mcp` stops the bump (exit 1, `step: generate-n8n-adapter`) when the adapter REFUSES the contract — an unmatched auth style, an operation that matched no resource, an unparseable `.github/RELEASE_NOTES.md`. It still continues, non-fatally, when the source MCP cannot be **launched** (unbuilt `dist/`, missing deps): it prints `[prep-mcp] Warning: could not launch '<mcp>' to build the n8n adapter`, leaves `n8n-node/` **absent** and exits 0. So an absent or unchanged `n8n-node/` is still a failure, not a pass — check for it.
+**Check that `n8n-node/` was actually written.** `prep-mcp` stops the bump (exit 1, `step: generate-n8n-adapter`) when the adapter REFUSES the contract — an unmatched auth style, an operation that matched no resource, an unparseable `.github/RELEASE_NOTES.md`, or **a node that would drop an operation the published one offers**. That last one means the product retired something: n8n refuses a release that removes an operation without a new node version, so it has to be recorded first — `docs/n8n-adapter-contract.md` → "Node versions" has the two commands. It still continues, non-fatally, when the source MCP cannot be **launched** (unbuilt `dist/`, missing deps): it prints `[prep-mcp] Warning: could not launch '<mcp>' to build the n8n adapter`, leaves `n8n-node/` **absent** and exits 0. So an absent or unchanged `n8n-node/` is still a failure, not a pass — check for it.
 
 ```bash
 ls -la pending-to-publish/<mcp>/n8n-node/
@@ -314,6 +314,8 @@ Learned the hard way on 2026-07-22, when the portal rejected `ead-factory` hours
 4. **Run the scanner in `node:22`.** On newer Node the `isolated-vm` postinstall fails under node-gyp and `npx` exits 1 **with no output at all**, which reads like a pass if you are not watching exit codes.
 
 A single warning in the report does not block verification: `icon-prefer-themed-variants` was being reported when the portal **accepted** ead-factory v1.3.1.
+
+**The reviewer compares against the version it last ACCEPTED, not the one before yours.** On 2026-12-01 GoCertius and EAD Enterprise Suite 2.1.1 were refused for an operation removed in 2.1.0. So before submitting, diff the node against the last accepted version, not against the previous tag: every operation and resource of that version must still be offered on node version 1. `docs/n8n-adapter-contract.md` → "Node versions".
 
 ## Recovery: fixing a tag that points at a stale commit
 

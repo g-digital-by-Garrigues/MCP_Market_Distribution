@@ -4,6 +4,7 @@ import process from 'node:process';
 import { fileURLToPath } from 'node:url';
 import type { ErrorReport } from '../schemas/error-report.schema.js';
 import type { N8nNodeSpec } from '../adapters/n8n-adapter/types.js';
+import { nodeVersions } from '../adapters/n8n-adapter/retired-operations.js';
 import { SOURCE_FILE_PATTERNS_FALLBACK } from '../adapters/n8n-adapter/scanner-source-file-patterns.js';
 
 // Story 5.2: Track B — Layer 1 (structural lint).
@@ -289,6 +290,42 @@ async function checkNodeClass(opts: RunTrackBLayer1Options): Promise<TrackBLayer
     }
     if (!src.includes(`'${op.name}':`)) {
       issues.push(`OPERATION_PROPERTY_NAMES is missing entry for '${op.name}'`);
+    }
+  }
+  // Node versions (n8n review 2026-12-01). A product that retired an operation must
+  // declare the extra node version, and the node versions that had the operation must
+  // still offer and run it — otherwise workflows saved on them break on update.
+  const declaredVersions = nodeVersions(spec.retiredOperations);
+  const versionLiteral = declaredVersions.length === 1 ? '1' : `[${declaredVersions.join(', ')}]`;
+  if (!src.includes(`\n    version: ${versionLiteral},\n`)) {
+    issues.push(`description.version must be ${versionLiteral}`);
+  }
+  if (declaredVersions.length > 1 && !src.includes(`defaultVersion: ${declaredVersions[declaredVersions.length - 1]},`)) {
+    issues.push(`description.defaultVersion must be ${declaredVersions[declaredVersions.length - 1]} (new nodes get the latest version)`);
+  }
+  for (const retired of spec.retiredOperations ?? []) {
+    const name = retired.operation.name;
+    const kept = declaredVersions.filter((v) => v <= retired.lastVersion).join(', ');
+    // One block per Operation dropdown: its head (up to `options: [`) carries the
+    // dropdown's own displayOptions, and its option list ends at the dropdown's default.
+    const dropdowns = src
+      .split("name: 'operation',")
+      .slice(1)
+      .map((block) => ({ head: block.split('options: [')[0]!, options: block.split("\n        default: '")[0]! }))
+      .filter((d) => d.options.includes(`value: '${name}'`));
+    if (dropdowns.length === 0) {
+      issues.push(`Retired operation '${name}' is missing from the Operation dropdown of node version(s) ${kept}`);
+    } else if (!dropdowns.every((d) => d.head.includes(`'@version': [${kept}]`))) {
+      issues.push(`Retired operation '${name}' is offered outside node version(s) ${kept}`);
+    }
+    if (!src.includes(`  '${name}': { method: '${retired.operation.httpMethod}'`)) {
+      issues.push(`OPERATION_META is missing retired operation '${name}' — node version(s) ${kept} could not run it`);
+    }
+    for (const field of retired.operation.properties) {
+      if (!src.includes(`show: { '@version': [${kept}], operation: ['${name}'] }`)) {
+        issues.push(`Field '${field.name}' of retired operation '${name}' is not scoped to node version(s) ${kept}`);
+        break;
+      }
     }
   }
 

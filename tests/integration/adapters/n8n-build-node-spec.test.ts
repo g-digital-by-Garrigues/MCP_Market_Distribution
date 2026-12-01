@@ -10,6 +10,8 @@ import {
   BuildN8nNodeSpecError,
 } from '../../../src/adapters/n8n-adapter/build-node-spec.js';
 import { generateN8nNode } from '../../../src/adapters/n8n-adapter/generate-n8n-node.js';
+import { snapshotRetiredOperation } from '../../../src/adapters/n8n-adapter/snapshot-retired-operations.js';
+import type { N8nRetiredOperation } from '../../../src/adapters/n8n-adapter/types.js';
 import { POST_E18_ENV_VARS } from '../../fixtures/env-sets/post-e18-user-key.js';
 
 const REPO_ROOT = path.resolve(
@@ -672,7 +674,10 @@ describe('buildN8nNodeSpec — resource routing and auto-id (Story 18.4)', () =>
     Object.entries(ALL_ANNOTATIONS).filter(([name]) => name !== 'widget_frobnicate'),
   );
 
-  async function buildResourcesSpec(annotations: Record<string, string>) {
+  async function buildResourcesSpec(
+    annotations: Record<string, string>,
+    retiredOperations?: N8nRetiredOperation[],
+  ) {
     const fixture = await setupFixture({
       mcpName: 'resources',
       toolAnnotations: annotations,
@@ -686,6 +691,7 @@ describe('buildN8nNodeSpec — resource routing and auto-id (Story 18.4)', () =>
         inspectorCommand: process.execPath,
         inspectorArgs: [RESOURCES_STUB],
         inspectorTimeoutMs: 10_000,
+        ...(retiredOperations ? { retiredOperations } : {}),
       });
     } finally {
       await fixture.cleanup();
@@ -755,4 +761,96 @@ describe('buildN8nNodeSpec — resource routing and auto-id (Story 18.4)', () =>
     // OBSERVER deliberately maps to nothing: the contract names no field for it.
     expect(roleRule!.byValue).toEqual({ SIGNATORY: 'signatoryId', VALIDATOR: 'validatorId' });
   }, 30_000);
+
+  // n8n review 2026-12-01: an operation the product stops exposing must stay on the
+  // node versions that had it. The entry is a snapshot (the product no longer emits
+  // the tool), injected here the way the registry file supplies it in a real build.
+  describe('retired operations', () => {
+    const retiredCaseFileDelete = (): N8nRetiredOperation => ({
+      lastVersion: 1,
+      retiredIn: '2.1.0',
+      resource: { value: 'caseFile', displayName: 'Case File' },
+      operation: {
+        name: 'case_file_delete',
+        displayName: 'Delete Case File',
+        description: 'Deletes a case file.',
+        httpMethod: 'DELETE',
+        httpUrlTemplate: '/case-files/{caseFileId}',
+        properties: [
+          {
+            name: 'caseFileId',
+            displayName: 'Case File ID',
+            type: 'string',
+            default: '',
+            required: true,
+            showForOperation: 'case_file_delete',
+          },
+        ],
+      },
+      optionalDefaults: [{ prop: 'force', valueJson: 'false' }],
+      jsonNames: ['filter'],
+      basePrefix: '/evidence',
+      autoIdField: 'caseFileId',
+    });
+
+    it('keeps them out of `operations` and carries their rows into the tables execute() reads', async () => {
+      const { spec } = await buildResourcesSpec(CLEAN_ANNOTATIONS, [retiredCaseFileDelete()]);
+      // `operations` is what the MCP exposes today — the per-operation gates call it.
+      expect(spec.operations.map((o) => o.name)).not.toContain('case_file_delete');
+      expect(spec.operations).toHaveLength(8);
+      expect(spec.retiredOperations?.map((r) => r.operation.name)).toEqual(['case_file_delete']);
+      expect(spec.optionalDefaults).toContainEqual({
+        operation: 'case_file_delete',
+        defaults: [{ prop: 'force', valueJson: 'false' }],
+      });
+      expect(spec.jsonProperties).toContainEqual({ operation: 'case_file_delete', names: ['filter'], textNames: [] });
+      expect(spec.operationBasePrefix).toContainEqual({ operation: 'case_file_delete', prefix: '/evidence' });
+      expect(spec.autoIdOutputFields).toContainEqual({ operation: 'case_file_delete', fieldName: 'caseFileId' });
+    }, 30_000);
+
+    it('leaves the spec without the key when nothing is retired', async () => {
+      const { spec } = await buildResourcesSpec(CLEAN_ANNOTATIONS, []);
+      expect('retiredOperations' in spec).toBe(false);
+    }, 30_000);
+
+    it('refuses an operation that is both retired and exposed again', async () => {
+      const revived = retiredCaseFileDelete();
+      revived.operation.name = 'evidence_get';
+      revived.operation.properties[0]!.showForOperation = 'evidence_get';
+      const err = await buildResourcesSpec(CLEAN_ANNOTATIONS, [revived]).catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(BuildN8nNodeSpecError);
+      expect((err as BuildN8nNodeSpecError).stage).toBe('retired_operations');
+      expect((err as BuildN8nNodeSpecError).message).toContain("'evidence_get'");
+    }, 30_000);
+
+    it('refuses a retired operation with no resource on a node that groups by resource', async () => {
+      const { resource: _resource, ...orphan } = retiredCaseFileDelete();
+      const err = await buildResourcesSpec(CLEAN_ANNOTATIONS, [orphan]).catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(BuildN8nNodeSpecError);
+      expect((err as BuildN8nNodeSpecError).message).toContain('unreachable');
+    }, 30_000);
+
+    it('snapshots an operation from the tree that still has it, ready to be recorded', async () => {
+      // What snapshot-retired-operations.ts does: build the node of the OLD tree with
+      // today's adapter and lift the operation out, with every row it owns.
+      const { spec } = await buildResourcesSpec(CLEAN_ANNOTATIONS, []);
+      const entry = snapshotRetiredOperation(spec, 'id_verification_video_create', 1, '2.1.0');
+      expect(entry).toMatchObject({
+        lastVersion: 1,
+        retiredIn: '2.1.0',
+        resource: { value: 'idVerification', displayName: 'Identity Verification' },
+        autoIdField: 'verificationId',
+        operation: { name: 'id_verification_video_create', httpMethod: 'POST', httpUrlTemplate: '/id-verifications/video' },
+      });
+      expect(entry.operation.properties.every((p) => p.showForOperation === 'id_verification_video_create')).toBe(true);
+      // Recorded, the same tree minus the tool builds a node that still carries it.
+      const without = Object.fromEntries(
+        Object.entries(CLEAN_ANNOTATIONS).filter(([name]) => name !== 'id_verification_video_create'),
+      );
+      const { spec: next } = await buildResourcesSpec(without, [entry]);
+      expect(next.operations.map((o) => o.name)).not.toContain('id_verification_video_create');
+      expect(next.retiredOperations?.[0]?.operation.name).toBe('id_verification_video_create');
+      expect(() => snapshotRetiredOperation(next, 'id_verification_video_create', 1, '2.1.0')).toThrow(/is not in the node/);
+    }, 30_000);
+  });
 });

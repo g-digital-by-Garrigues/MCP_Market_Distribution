@@ -5,6 +5,8 @@ import { fileURLToPath } from 'node:url';
 import { buildN8nNodeSpec, BuildN8nNodeSpecError } from './build-node-spec.js';
 import { generateN8nNode, copyN8nNodeSource } from './generate-n8n-node.js';
 import { normalizeGeneratedNode } from './normalize-generated-node.js';
+import { droppedFromReleasedNode, readReleasedNodeFacts } from './retired-operations.js';
+import type { N8nNodeSpec } from './types.js';
 import { loadDistributionConfig } from '../../distribution/load-distribution-config.js';
 
 // Story 5.6b: orchestrator CLI that the publish.yml `generate-n8n-adapter`
@@ -136,6 +138,68 @@ export function isRecoverableAdapterFailure(err: unknown): boolean {
   return err instanceof BuildN8nNodeSpecError && err.stage === 'launch';
 }
 
+/**
+ * Refuses a node that takes away something the last released one offered.
+ *
+ * `<packageDir>/n8n-node/` is, until this build overwrites it, the node source of the
+ * product's last release. n8n keeps every saved workflow on the node version it was
+ * built with, so an operation (or a node version) that is simply gone breaks those
+ * workflows — and n8n's review refuses the release for it, as it did for all three
+ * products on 2026-12-01. Nothing caught that before the reviewer did: the adapter
+ * rebuilt the node from the tools the MCP exposes and never looked at what it replaced.
+ *
+ * Retiring an operation is still possible; it has to be RECORDED, so the node gains a
+ * version and the old ones keep it (retired-operations.ts). At publish time the tree at
+ * the tag already holds the regenerated node, so this passes by construction there —
+ * it bites in `/prep-mcp`, where the decision is made.
+ *
+ * A first release has no `n8n-node/` and nothing to compare. A node file that exists
+ * but cannot be read as one of ours fails: a check that cannot run does not pass (FR59).
+ */
+export async function assertNothingDroppedFromReleasedNode(
+  packageDir: string,
+  mcpName: string,
+  spec: N8nNodeSpec,
+): Promise<void> {
+  const releasedPath = path.join(packageDir, 'n8n-node', 'nodes', spec.className, `${spec.className}.node.ts`);
+  let source: string;
+  try {
+    source = await fs.readFile(releasedPath, 'utf8');
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return;
+    throw err;
+  }
+  const released = readReleasedNodeFacts(source);
+  if (!released) {
+    throw new BuildN8nNodeSpecError(
+      'retired_operations',
+      `Could not read the operations and versions of the released node at ${releasedPath}, so it cannot be checked that the new node keeps them. If that file is not a node this adapter generated, remove it and re-run.`,
+    );
+  }
+  const dropped = droppedFromReleasedNode(released, {
+    operations: spec.operations.map((op) => op.name),
+    retired: spec.retiredOperations,
+  });
+  if (dropped.operations.length === 0 && dropped.versions.length === 0) return;
+  const lastVersion = Math.max(...released.versions);
+  const problems = [
+    ...(dropped.operations.length > 0
+      ? [`operation${dropped.operations.length === 1 ? '' : 's'} ${dropped.operations.map((n) => `'${n}'`).join(', ')}`]
+      : []),
+    ...(dropped.versions.length > 0 ? [`node version${dropped.versions.length === 1 ? '' : 's'} ${dropped.versions.join(', ')}`] : []),
+  ].join(' and ');
+  throw new BuildN8nNodeSpecError(
+    'retired_operations',
+    `The n8n node last released for '${mcpName}' offers ${problems}, and the node built now would not. ` +
+      `n8n keeps saved workflows on the node version they were built with, so they would break, and n8n's review refuses a release that does this. ` +
+      (dropped.operations.length > 0
+        ? `If the operation${dropped.operations.length === 1 ? ' is' : 's are'} being retired on purpose, record ${dropped.operations.length === 1 ? 'it' : 'them'} so node version ${lastVersion} keeps ${dropped.operations.length === 1 ? 'it' : 'them'} and a new version ${lastVersion + 1} drops ${dropped.operations.length === 1 ? 'it' : 'them'}: ` +
+          `\`pnpm tsx src/adapters/n8n-adapter/snapshot-retired-operations.ts ${mcpName} <tree of the last release that had ${dropped.operations.length === 1 ? 'it' : 'them'}, built> ${lastVersion} <this version> ${dropped.operations.join(' ')}\`. `
+        : '') +
+      `See "Node versions" in docs/n8n-adapter-contract.md.`,
+  );
+}
+
 export async function runAdapterBuild(opts: RunAdapterBuildOptions): Promise<AdapterBuildSummary> {
   // Resolve to absolute paths upfront. The substitution step delegates
   // to `npm pack --pack-destination <outputDir>` from a subprocess whose
@@ -189,6 +253,9 @@ export async function runAdapterBuild(opts: RunAdapterBuildOptions): Promise<Ada
       `[run-adapter-build] Warning: n8n copy normalization skipped — ${normalization.skippedReason}. The official_linter gate will fail on anything this would have fixed.\n`,
     );
   }
+
+  // Before the released node is overwritten: the new one must keep what it offered.
+  await assertNothingDroppedFromReleasedNode(packageDir, opts.mcpName, spec);
 
   // Copy the generated TypeScript source into <packageDir>/n8n-node/ so the
   // source MCP repository contains the exact .ts that produced the published
