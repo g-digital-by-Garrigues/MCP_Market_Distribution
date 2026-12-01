@@ -38,6 +38,10 @@ const FILES: Readonly<Record<string, string>> = {
   'credentials.ts.hbs': 'templates/n8n-adapter/credentials.ts.hbs',
   'node.ts.hbs': 'templates/n8n-adapter/node.ts.hbs',
   'README.md.hbs': 'templates/n8n-adapter/README.md.hbs',
+  'retired-operations.ts': 'src/adapters/n8n-adapter/retired-operations.ts',
+  'snapshot-retired-operations.ts': 'src/adapters/n8n-adapter/snapshot-retired-operations.ts',
+  'version-view.ts': 'src/adapters/n8n-adapter/version-view.ts',
+  'run-adapter-build.ts': 'src/adapters/n8n-adapter/run-adapter-build.ts',
 };
 
 // `file#token` inside a single backtick span. The file part must end in .ts or

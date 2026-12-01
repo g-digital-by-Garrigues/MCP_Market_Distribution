@@ -141,6 +141,40 @@ export interface N8nOperationSpec {
 }
 
 /**
+ * An operation the product stopped exposing, kept in the node for the node versions
+ * that already had it.
+ *
+ * n8n saves each node of a workflow with the node version it was built on
+ * (`typeVersion`), and keeps using that version after the package is updated. An
+ * operation that simply disappears from the package leaves those saved nodes with an
+ * operation value that no longer exists — which is what n8n's review refuses. So the
+ * node declares a new version instead: the versions up to `lastVersion` keep the
+ * operation, exactly as it was, and later versions do not offer it.
+ *
+ * Everything here is a SNAPSHOT of the last node that had the operation, taken with
+ * `snapshot-retired-operations.ts` and stored in
+ * `templates/n8n-adapter/retired-operations/<mcp>.json`. It cannot be rebuilt at
+ * release time: the product no longer emits the tool it came from.
+ */
+export interface N8nRetiredOperation {
+  /** Last node version (`typeVersion`) that offers the operation. */
+  lastVersion: number;
+  /** Product version whose node first shipped without it. Provenance only. */
+  retiredIn: string;
+  /** Resource it sat under. Absent for a node with a flat Operation dropdown. */
+  resource?: { value: string; displayName: string };
+  /** The operation as that node rendered it — its fields, method and URL. */
+  operation: N8nOperationSpec;
+  /** Its rows of the per-operation tables execute() reads, frozen with it. */
+  optionalDefaults?: Array<{ prop: string; valueJson: string }>;
+  jsonNames?: string[];
+  jsonTextNames?: string[];
+  basePrefix?: string;
+  autoIdField?: string;
+  preflightGuards?: N8nPreflightGuard[];
+}
+
+/**
  * A named resource group used for the n8n resource+operation two-level UI
  * pattern (e.g. Evidence → Create, Get, List). Computed in build-node-spec.ts
  * from operation name prefixes and consumed by node.ts.hbs.
@@ -207,6 +241,14 @@ export interface N8nNodeSpec {
   resourceDisplayName: string;
   /** Operations the node exposes (one per MCP tool). */
   operations: N8nOperationSpec[];
+  /**
+   * Operations the product no longer exposes, still offered by the node versions that
+   * had them. When present the node declares `version: [1, …, N]`, N being one past
+   * the highest `lastVersion`; absent, it stays `version: 1`. Kept apart from
+   * `operations` on purpose: that list is what the MCP exposes today, and the gates
+   * that call the MCP per operation iterate it.
+   */
+  retiredOperations?: N8nRetiredOperation[];
   /** Credential-class fields derived from server.json#environmentVariables. */
   credentials: N8nCredentialField[];
   /** Credential class name (always `<className>Api`). */

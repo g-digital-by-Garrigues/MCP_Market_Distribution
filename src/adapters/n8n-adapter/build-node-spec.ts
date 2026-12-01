@@ -11,7 +11,9 @@ import type {
   N8nOperationSpec,
   N8nPreflightGuard,
   N8nProperty,
+  N8nRetiredOperation,
 } from './types.js';
+import { loadRetiredOperations, RetiredOperationsError } from './retired-operations.js';
 import { resolveMcpEntryRelPath } from '../../utils/resolve-mcp-entry.js';
 import { readEmittedEnvDefaults } from '../../utils/read-emitted-env-defaults.js';
 import { readReleaseNotes } from '../../utils/release-notes.js';
@@ -50,6 +52,13 @@ export interface BuildN8nNodeSpecInput {
   readonly inspectorCommand?: string;
   readonly inspectorArgs?: readonly string[];
   readonly inspectorTimeoutMs?: number;
+  /**
+   * Operations this product retired from its node (see retired-operations.ts).
+   * Defaults to the product's registry under templates/n8n-adapter/retired-operations/.
+   * Injected by tests, and by snapshot-retired-operations.ts, which builds the spec of
+   * an OLD source tree and must not find the operation it is about to record.
+   */
+  readonly retiredOperations?: readonly N8nRetiredOperation[];
 }
 
 export interface BuildN8nNodeSpecResult {
@@ -59,7 +68,7 @@ export interface BuildN8nNodeSpecResult {
 }
 
 export class BuildN8nNodeSpecError extends Error {
-  readonly stage: 'tools_list' | 'server_json' | 'distribution_config' | 'launch';
+  readonly stage: 'tools_list' | 'server_json' | 'distribution_config' | 'launch' | 'retired_operations';
   constructor(stage: BuildN8nNodeSpecError['stage'], message: string) {
     super(message);
     this.name = 'BuildN8nNodeSpecError';
@@ -1170,6 +1179,38 @@ export async function buildN8nNodeSpec(
           .sort(byDisplayName)
       : undefined;
 
+  // --- Operations retired from the node, kept for the node versions that had them ---
+  // See retired-operations.ts. They are NOT merged into `operations`: that list is
+  // what the MCP exposes today (the gates call the MCP once per entry). They join the
+  // per-operation tables below, because a node saved on an old version still runs them.
+  let retiredOperations: readonly N8nRetiredOperation[];
+  try {
+    retiredOperations = input.retiredOperations ?? (await loadRetiredOperations(input.mcpName));
+  } catch (err) {
+    if (err instanceof RetiredOperationsError) {
+      throw new BuildN8nNodeSpecError('retired_operations', err.message);
+    }
+    throw err;
+  }
+  const liveNames = new Set(operations.map((op) => op.name));
+  const revived = retiredOperations.filter((r) => liveNames.has(r.operation.name)).map((r) => r.operation.name);
+  if (revived.length > 0) {
+    throw new BuildN8nNodeSpecError(
+      'retired_operations',
+      `Operations ${revived.map((n) => `'${n}'`).join(', ')} are recorded as retired for '${input.mcpName}' but the MCP exposes them again. ` +
+        `A node cannot offer one operation value twice. Decide which definition the old node versions keep and edit templates/n8n-adapter/retired-operations/${input.mcpName}.json accordingly.`,
+    );
+  }
+  if (computedResources) {
+    const noResource = retiredOperations.filter((r) => !r.resource).map((r) => r.operation.name);
+    if (noResource.length > 0) {
+      throw new BuildN8nNodeSpecError(
+        'retired_operations',
+        `Retired operations ${noResource.map((n) => `'${n}'`).join(', ')} of '${input.mcpName}' record no resource, but the node groups its operations by resource — they would be unreachable on the node versions that keep them.`,
+      );
+    }
+  }
+
   // --- Auto-ID output field map ---
   const AUTO_ID_MAP: Record<string, string> = {
     case_file_create: 'caseFileId',
@@ -1196,9 +1237,14 @@ export async function buildN8nNodeSpec(
     // and id_verification_contract_url's path param is literally verificationId.
     id_verification_video_create: 'verificationId',
   };
-  const autoIdOutputFields = operations
-    .filter((op) => AUTO_ID_MAP[op.name])
-    .map((op) => ({ operation: op.name, fieldName: AUTO_ID_MAP[op.name]! }));
+  const autoIdOutputFields = [
+    ...operations
+      .filter((op) => AUTO_ID_MAP[op.name])
+      .map((op) => ({ operation: op.name, fieldName: AUTO_ID_MAP[op.name]! })),
+    ...retiredOperations
+      .filter((r) => r.autoIdField)
+      .map((r) => ({ operation: r.operation.name, fieldName: r.autoIdField! })),
+  ];
   // Story 18.4 (AC4): the same generated id ALSO answers to a role-specific name.
   // OBSERVER is deliberately absent — the contract names no field for it, and
   // inventing one is the fallback FR62 forbids.
@@ -1225,6 +1271,7 @@ export async function buildN8nNodeSpec(
         )
         .map((p) => ({ prop: p.name, valueJson: JSON.stringify(p.default) })),
     }))
+    .concat(retiredOperations.map((r) => ({ operation: r.operation.name, defaults: r.optionalDefaults ?? [] })))
     .filter((o) => o.defaults.length > 0);
 
   // Properties of n8n type 'json' (arrays and objects: coordinates, ids, filter, page…).
@@ -1251,6 +1298,13 @@ export async function buildN8nNodeSpec(
         textNames: props.filter((p) => schemaAcceptsString(schemaProps[p.name])).map((p) => p.name),
       };
     })
+    .concat(
+      retiredOperations.map((r) => ({
+        operation: r.operation.name,
+        names: r.jsonNames ?? [],
+        textNames: r.jsonTextNames ?? [],
+      })),
+    )
     .filter((o) => o.names.length > 0);
 
   // Story 13.3 (FR53): per-operation API base-path prefix for MULTI-MANAGER products.
@@ -1260,21 +1314,31 @@ export async function buildN8nNodeSpec(
   // credential then serves every manager. Absent → single-API product, base URL used
   // as-is (empty prefix, unchanged behavior).
   const managerApiBasePaths = distribution.manager_api_base_paths;
-  const operationBasePrefix = managerApiBasePaths
-    ? operations
-        .map((op) => ({ operation: op.name, prefix: managerApiBasePaths[detectResource(op.name)] }))
-        .filter(
-          (o): o is { operation: string; prefix: string } =>
-            typeof o.prefix === 'string' && o.prefix.length > 0,
-        )
-    : [];
+  const operationBasePrefix = [
+    ...(managerApiBasePaths
+      ? operations
+          .map((op) => ({ operation: op.name, prefix: managerApiBasePaths[detectResource(op.name)] }))
+          .filter(
+            (o): o is { operation: string; prefix: string } =>
+              typeof o.prefix === 'string' && o.prefix.length > 0,
+          )
+      : []),
+    ...retiredOperations
+      .filter((r) => r.basePrefix)
+      .map((r) => ({ operation: r.operation.name, prefix: r.basePrefix! })),
+  ];
 
   // Story 13.2a tier 3 (FR52): emit only the guards whose operation this MCP exposes,
   // so a product never ships a guard for a tool it doesn't have.
   const productGuards = PRODUCT_PREFLIGHT_GUARDS[input.mcpName] ?? {};
-  const preflightGuards = operations
-    .filter((op) => productGuards[op.name])
-    .map((op) => ({ operation: op.name, guards: productGuards[op.name]! }));
+  const preflightGuards = [
+    ...operations
+      .filter((op) => productGuards[op.name])
+      .map((op) => ({ operation: op.name, guards: productGuards[op.name]! })),
+    ...retiredOperations
+      .filter((r) => r.preflightGuards && r.preflightGuards.length > 0)
+      .map((r) => ({ operation: r.operation.name, guards: r.preflightGuards! })),
+  ];
 
   const authStyle = detectAuthStyle(server);
   const credentials = buildCredentials(server, authStyle);
@@ -1346,6 +1410,7 @@ export async function buildN8nNodeSpec(
     paramName,
     resourceDisplayName: resourceLabel,
     operations,
+    ...(retiredOperations.length > 0 ? { retiredOperations: [...retiredOperations] } : {}),
     credentials,
     credentialClassName,
     credentialParamName,

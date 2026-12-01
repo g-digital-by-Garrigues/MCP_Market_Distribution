@@ -4,7 +4,7 @@
 // REST API directly — via fetch() for session/token auth, and via n8n's
 // httpRequestWithAuthentication for the OAuth2 service-account style (Epic 16).
 // Operations: {{#each operations}}{{this.name}}{{#unless @last}}, {{/unless}}{{/each}}
-
+{{safe retiredHeaderLine}}
 import { randomUUID } from 'node:crypto';
 import {
   IDataObject,
@@ -31,7 +31,7 @@ export class {{className}} implements INodeType {
     displayName: '{{displayName}}',
     name: '{{paramName}}',
     group: ['transform'],
-    version: 1,{{#if iconBundled}}
+    version: {{versionLiteral}},{{safe defaultVersionLine}}{{#if iconBundled}}
     icon: 'file:{{#if iconFile}}{{iconFile}}{{else}}icon.png{{/if}}',{{/if}}
     usableAsTool: true,
     description: {{json description}},
@@ -45,23 +45,21 @@ export class {{className}} implements INodeType {
     credentials: [{ name: '{{credentialParamName}}', required: true }],
 {{/if}}
     properties: [
-{{#if resources}}      {
+{{#each resourceDropdowns}}      {
         displayName: 'Resource',
         name: 'resource',
         type: 'options',
         noDataExpression: true,
-        options: [
-{{#each resources}}          { name: {{json this.displayName}}, value: '{{this.value}}' },
+{{safe this.displayOptionsLine}}        options: [
+{{#each this.options}}          { name: {{json this.displayName}}, value: '{{this.value}}' },
 {{/each}}        ],
-        default: '{{resources.0.value}}',
+        default: '{{this.options.0.value}}',
       },
-{{#each resources}}      {
+{{/each}}{{#each operationDropdowns}}      {
         displayName: 'Operation',
         name: 'operation',
         type: 'options',
-        noDataExpression: true,
-        displayOptions: { show: { resource: ['{{this.value}}'] } },
-        options: [
+{{safe this.headLines}}        options: [
 {{#each this.operations}}          {
             name: {{json this.displayName}},
             value: '{{this.name}}',
@@ -71,22 +69,7 @@ export class {{className}} implements INodeType {
 {{/each}}        ],
         default: '{{this.operations.0.name}}',
       },
-{{/each}}{{else}}      {
-        displayName: 'Operation',
-        name: 'operation',
-        type: 'options',
-        options: [
-{{#each operations}}          {
-            name: {{json this.displayName}},
-            value: '{{this.name}}',
-            description: {{json this.description}},
-            action: {{json this.displayName}},
-          },
-{{/each}}        ],
-        default: '{{operations.0.name}}',
-      },
-{{/if}}
-{{#each operations}}{{#each this.properties}}      {
+{{/each}}{{#each fieldOperations}}{{#each this.properties}}      {
         displayName: {{json this.displayName}},
         name: '{{this.name}}',
         type: '{{this.type}}',
@@ -97,15 +80,15 @@ export class {{className}} implements INodeType {
         {{#if this.description}}description: {{json this.description}},
         {{/if}}{{#if this.required}}required: true,
         {{/if}}{{#if this.numberConstraints}}typeOptions: {{json this.numberConstraints}},
-        {{/if}}displayOptions: { show: { operation: ['{{this.showForOperation}}'] } },
+        {{/if}}displayOptions: { show: { {{safe ../versionShow}}operation: ['{{this.showForOperation}}'] } },
       },
-{{/each}}{{/each}}{{#each operations}}{{#if this.additionalFields}}      {
+{{/each}}{{/each}}{{#each fieldOperations}}{{#if this.additionalFields}}      {
         displayName: 'Additional Fields',
         name: 'additionalFields',
         type: 'collection',
         placeholder: 'Add Field',
         default: {},
-        displayOptions: { show: { operation: ['{{this.name}}'] } },
+        displayOptions: { show: { {{safe this.versionShow}}operation: ['{{this.name}}'] } },
         options: [
 {{#each this.additionalFields}}          {
             displayName: {{json this.displayName}},
@@ -639,13 +622,13 @@ const AUTO_ID_ROLE_FIELD: Record<string, { param: string; byValue: Record<string
 // HTTP metadata per operation — method + URL template.
 // 'stub: true' means the tool has no REST annotation and requires self-hosted n8n.
 const OPERATION_META: Record<string, { method: string; urlTemplate: string; stub?: true }> = {
-{{#each operations}}  '{{this.name}}': { method: '{{this.httpMethod}}', urlTemplate: {{json this.httpUrlTemplate}}{{safe this.stubSuffix}} },
+{{#each fieldOperations}}  '{{this.name}}': { method: '{{this.httpMethod}}', urlTemplate: {{json this.httpUrlTemplate}}{{safe this.stubSuffix}} },
 {{/each}}
 };
 
 // Per-operation input property names for argument gathering.
 const OPERATION_PROPERTY_NAMES: Record<string, readonly string[]> = {
-{{#each operations}}  '{{this.name}}': [{{#each this.properties}}'{{this.name}}'{{#unless @last}}, {{/unless}}{{/each}}],
+{{#each fieldOperations}}  '{{this.name}}': [{{#each this.properties}}'{{this.name}}'{{#unless @last}}, {{/unless}}{{/each}}],
 {{/each}} };
 
 {{#if jsonProperties}}

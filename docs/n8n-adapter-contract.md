@@ -67,6 +67,43 @@ Each rule maps 1:1 to a real n8n Cloud verification rejection. Source: <https://
 
 4. **No dead chat code / copy.** A node without `chat_*` operations must not ship chat handling or advertise "certified chats" in its README. Gated by `spec.hasChat`.
 5. **Label casing.** Field labels use `IDs` (not `IDS`); operation labels are verb-first (`Create Case File`, not `Case File Create`). Both are produced automatically by the pipeline.
+6. **An operation never just disappears.** A node that stops offering an operation must declare a new node version and keep the operation on the old ones — see [Node versions](#node-versions). The `node_class` check requires the version list and the version-scoped copies whenever the product has retired operations (`run-track-b-layer-1.ts#Retired operation`), and the adapter refuses to build a node that drops an operation the released one had (`run-adapter-build.ts#assertNothingDroppedFromReleasedNode`).
+
+## Node versions
+
+n8n saves every node of a workflow with the node version it was built on (`typeVersion`) and keeps running it on that version after the package is updated. So an operation that vanishes from the package leaves saved nodes holding an operation value that no longer exists. n8n's review refuses that. On 2026-12-01 it refused all three products for it with the same text:
+
+> Version 2.1.1 removes the case_file_delete operation while the node stays at version: 1, so existing workflows that use it would break after the update. Please add a new node version instead (e.g. version: [1, 2]), keep the old behaviour available for v1 via displayOptions: { show: { '@version': [1] } }, and introduce the change in v2.
+
+Nothing in the pipeline could have caught it: the adapter rebuilt the node from the tools the MCP exposes and never looked at the node it was replacing. A tool the generator removes — or one that merely loses its REST header, which is how `large_evidence_upload_initiate` and `notification_document_download_url_create` left — silently left the node too.
+
+**What the node does now.** Retired operations are recorded per product in `templates/n8n-adapter/retired-operations/<mcp>.json`. With entries present, the node declares `version: [1, …, N]` and `defaultVersion: N`, where N is one past the highest `lastVersion` recorded (`retired-operations.ts#nodeVersions`):
+
+- A retired operation stays in the Operation dropdown of the versions up to its `lastVersion`, with its fields, and stays in the tables `execute()` reads, so it still runs there exactly as it did. Whether the API still accepts the call is the API's answer, as before.
+- A dropdown cannot hide one option per version, so a Resource or Operation dropdown whose list differs between versions is emitted once per distinct list, each copy scoped with `displayOptions.show['@version']`. Dropdowns that are the same on every version are emitted once, unscoped (`version-view.ts#groupVersions`).
+- New nodes get the latest version, which does not offer the operation. Saved nodes are untouched.
+- A product with no entries renders `version: 1` and no `@version` anywhere, byte for byte as before.
+
+**The registry is the node's memory, and an entry is permanent.** It has to be stored: the product no longer emits the tool, so nothing at release time can rebuild its fields. Removing an entry re-creates the break it was recorded to prevent. The connector README lists the retired operations under their own heading (`README.md.hbs#Retired operations`), apart from the live table.
+
+**Retiring an operation.** When `/prep-mcp` stops with *"The n8n node last released for '<mcp>' offers operation '…', and the node built now would not"*, the product dropped something the published node has. If that is intended:
+
+```bash
+# 1. The last release that still had it, built:
+git -C <product clone> archive v<that version> | tar -x -C /tmp/old
+(cd /tmp/old && npm ci && npm run build)
+
+# 2. Record it. <last_node_version> is the highest version the released node declares
+#    (1 for a first retirement); the refusal message prints the exact command.
+pnpm tsx src/adapters/n8n-adapter/snapshot-retired-operations.ts \
+  <mcp> /tmp/old <last_node_version> <version being released> <operation> [<operation> …]
+```
+
+The snapshot is taken with the adapter as it is today over the old source tree — the same code path that renders every live operation — so nothing is typed by hand (`snapshot-retired-operations.ts#snapshotRetiredOperation`). Commit the registry change to this repo and merge it **before** the product's bump: the publish builds the node with the pipeline at `main`. Then say it in the product's release note, in the `N8N_UPGRADE` span: which operation, that existing workflows keep it, that new nodes do not offer it.
+
+If it is **not** intended — a tool lost its `// Sourced from operation:` / `// n8n-http:` header by accident — the fix is in generation, not here.
+
+**What this does not cover.** The check compares operations and node versions. It does not compare a dropdown's *default*: the default operation of a resource is its first entry alphabetically, so adding an operation that sorts first moves it, and n8n does not store a parameter left at its default. EAD Enterprise Suite's Evidence resource moved from `large_evidence_upload_complete` (2.0.0) to `large_evidence_upload_cancel` (2.1.0) that way. Open.
 
 ## Which scanner version the `official_linter` gate runs
 

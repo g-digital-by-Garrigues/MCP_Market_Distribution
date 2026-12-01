@@ -1,0 +1,42 @@
+{
+  "schema_version": 1,
+  "mcp_name": "ead-factory",
+  "retired": [
+    {
+      "lastVersion": 1,
+      "retiredIn": "1.5.0",
+      "resource": {
+        "value": "notification",
+        "displayName": "Notice Manager"
+      },
+      "operation": {
+        "name": "notification_document_download_url_create",
+        "displayName": "NM Create Document Download Url",
+        "description": "Creates a presigned download URL for a document attachment on a notification request. Requires: notification_request_create → requestId, notification_document_add → attachmentId.",
+        "properties": [
+          {
+            "name": "requestId",
+            "displayName": "Request ID",
+            "type": "string",
+            "default": "",
+            "showForOperation": "notification_document_download_url_create",
+            "description": "UUID of the notification request. Obtain from notification_request_create.",
+            "required": true
+          },
+          {
+            "name": "attachmentId",
+            "displayName": "Attachment ID",
+            "type": "string",
+            "default": "",
+            "showForOperation": "notification_document_download_url_create",
+            "description": "MANDATORY. UUID of the attachment. Obtain from notification_document_add.",
+            "required": true
+          }
+        ],
+        "httpMethod": "POST",
+        "httpUrlTemplate": "/api/v1/private/requests/{requestId}/attachments/{attachmentId}/download-url"
+      },
+      "basePrefix": "/notifications"
+    }
+  ]
+}

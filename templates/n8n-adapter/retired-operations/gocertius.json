@@ -1,0 +1,31 @@
+{
+  "schema_version": 1,
+  "mcp_name": "gocertius",
+  "retired": [
+    {
+      "lastVersion": 1,
+      "retiredIn": "2.1.0",
+      "resource": {
+        "value": "caseFile",
+        "displayName": "Case File"
+      },
+      "operation": {
+        "name": "case_file_delete",
+        "displayName": "Delete Case File",
+        "description": "Deletes a case file and everything filed inside it — evidence groups, dossiers, notifications and their certificates. Irreversible, with no confirmation step and no recycle bin. Requires: caseFileId. Returns no body (HTTP 204); confirm with case_file_list. Do not call it to 'clean up' unless the user asked for that case file to be destroyed.",
+        "properties": [
+          {
+            "name": "caseFileId",
+            "displayName": "Case File ID",
+            "type": "string",
+            "default": "",
+            "showForOperation": "case_file_delete",
+            "required": true
+          }
+        ],
+        "httpMethod": "DELETE",
+        "httpUrlTemplate": "/case-files/{caseFileId}"
+      }
+    }
+  ]
+}

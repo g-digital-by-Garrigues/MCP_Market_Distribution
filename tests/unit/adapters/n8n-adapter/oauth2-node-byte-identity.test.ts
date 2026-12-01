@@ -57,8 +57,21 @@ const ACCEPTED_DEVIATIONS: ReadonlyArray<{ story: string; before: string; after:
  * released in Epic 18, so this ships whenever EAD Factory next bumps; its
  * release notes must mention the changed field description. Tracked as Story
  * 18.10 in the epic.
+ *
+ * A second entry, from n8n's review of EAD Factory 1.5.0 (2026-12-01): "the
+ * credential's documentationUrl now points to a Pipedrive lead form. Please point
+ * it to your API/credential documentation instead." It carried
+ * `credential_help_url` — where an account is requested — and now carries the
+ * connector README's Credentials section. A link, not a field: saved credentials
+ * are untouched.
  */
 const ACCEPTED_CREDENTIAL_DEVIATIONS: ReadonlyArray<{ story: string; before: string; after: string }> = [
+  {
+    story: 'n8n review 2026-12-01',
+    before: "  documentationUrl = 'https://example.com/onboarding';\n",
+    after:
+      "  documentationUrl = 'https://github.com/g-digital-by-Garrigues/EAD-Factory-MCP/tree/main/n8n-node#credentials';\n",
+  },
   {
     story: '18.1',
     before:
