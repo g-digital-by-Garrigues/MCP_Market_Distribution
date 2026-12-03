@@ -221,16 +221,20 @@ describe('the tree of a node with its own repository', () => {
     await fs.rm(licensePath, { force: true });
   });
   const read = (rel: string): Promise<string> => fs.readFile(path.join(outputDir, rel), 'utf8');
+  // The front-page text is per product and lives in templates/n8n-adapter/about/;
+  // the fictional product of these tests brings its own.
+  const ABOUT = '**Trust services for your n8n workflows.** Test certifies things.\n\n## Why Test\n\n- Because.';
   const render = async (s: N8nNodeSpec): Promise<string[]> =>
-    (await generateN8nNode({ spec: s, outputDir, sourceLicenseAbsPath: licensePath })).filesWritten;
+    (await generateN8nNode({ spec: s, outputDir, sourceLicenseAbsPath: licensePath, aboutMarkdown: ABOUT }))
+      .filesWritten;
 
   it('points the package at its own repository — what npm and n8n both check', async () => {
     await render(spec({ nodeRepoUrl: MIRROR }));
     const pkg = JSON.parse(await read('package.json')) as Json;
     expect(pkg.repository).toEqual({ type: 'git', url: MIRROR });
     expect(pkg.homepage).toBe(`${MIRROR}#readme`);
-    // Issues go where the code is maintained, not to a repository that is overwritten.
-    expect(pkg.bugs).toEqual({ url: `${SOURCE}/issues` });
+    // Everything the user is sent to is the node's own repository.
+    expect(pkg.bugs).toEqual({ url: `${MIRROR}/issues` });
     expect(pkg.name).toBe('@g-digital/n8n-nodes-test');
   });
 
@@ -285,14 +289,37 @@ describe('the tree of a node with its own repository', () => {
     expect(codex.resources.primaryDocumentation[0].url).toBe(`${MIRROR}#readme`);
   });
 
-  it('says in its README what the repository is and where the code is maintained', async () => {
+  it('opens its README with the product, in place of the one-line package description', async () => {
     await render(spec({ nodeRepoUrl: MIRROR }));
     const readme = await read('README.md');
-    const about = readme.split('## About this repository')[1]?.split('## License')[0] ?? '';
-    expect(about).toContain('built and published from here, with provenance');
-    expect(about).toContain(`${SOURCE}/tree/main/n8n-node`);
-    expect(about).toContain(`${SOURCE}/issues`);
+    expect(readme.startsWith(`# Test — n8n connector\n\n${ABOUT}\n\n## Install`)).toBe(true);
+    expect(readme).not.toContain('> Test connector for n8n.');
     expect(readme).toContain('\n## Credentials\n'); // the anchor the documentation links land on
+  });
+
+  it('says nothing in its README about how the package is built or where its code lives', async () => {
+    // Hugo, 2026-12-03: "no hace falta mencionar ni el provenance ni que es un
+    // subproducto de un mcp". The earlier draft closed with an "About this repository"
+    // section that did both.
+    await render(spec({ nodeRepoUrl: MIRROR }));
+    const readme = await read('README.md');
+    expect(readme).not.toContain('About this repository');
+    expect(readme).not.toMatch(/provenance/i);
+    expect(readme).not.toContain(SOURCE);
+  });
+
+  it('refuses to render a front page with no text of its own', async () => {
+    await expect(
+      generateN8nNode({ spec: spec({ nodeRepoUrl: MIRROR }), outputDir, sourceLicenseAbsPath: licensePath }),
+    ).rejects.toThrow(/templates\/n8n-adapter\/about\/test\.md/);
+  });
+
+  it('GoCertius has its front-page text, and it sells the product, not the plumbing', async () => {
+    const about = await fs.readFile(path.join(REPO_ROOT, 'templates/n8n-adapter/about/gocertius.md'), 'utf8');
+    expect(about).toMatch(/^\*\*Digital Trust services for your n8n workflows and AI agents\.\*\*/);
+    for (const word of [/provenance/i, /\bMCP\b/, /mirror/i, /generated/i]) expect(about).not.toMatch(word);
+    // It becomes part of a README whose top-level heading is the title.
+    expect(about).not.toMatch(/^# /m);
   });
 
   it('is rendered exactly as before when the node has no repository of its own', async () => {
@@ -305,7 +332,9 @@ describe('the tree of a node with its own repository', () => {
     expect(pkg.repository).toEqual({ type: 'git', url: SOURCE, directory: 'n8n-node' });
     expect(pkg.scripts.build).toContain('tsup');
     expect(pkg.bugs).toBeUndefined();
-    expect(await read('README.md')).not.toContain('About this repository');
+    const readme = await read('README.md');
+    expect(readme.startsWith('# Test — n8n connector\n\n> Test connector for n8n.\n\nInstall this connector')).toBe(true);
+    expect(readme).not.toContain(ABOUT);
     expect(await read('credentials/TestApi.credentials.ts')).toContain(`${SOURCE}/tree/main/n8n-node#credentials`);
   });
 

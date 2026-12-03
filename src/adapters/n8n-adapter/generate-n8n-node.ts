@@ -133,11 +133,40 @@ export interface GenerateN8nNodeOptions {
    * to resolve at the repository root.
    */
   sourceLicenseAbsPath?: string;
+  /**
+   * The front-page text of a node with its own repository: what the product is and
+   * why to use it, written for an n8n user. Defaults to
+   * `templates/n8n-adapter/about/<mcp>.md`. Injected by tests.
+   */
+  aboutMarkdown?: string;
   /** Optional: clear the output dir first. Defaults to true. */
   clean?: boolean;
 }
 
 const MIRROR_TEMPLATES_DIR = path.join(TEMPLATES_DIR, 'mirror');
+const ABOUT_DIR = path.join(TEMPLATES_DIR, 'about');
+
+/**
+ * The README of a node with its own repository is that repository's front page, so
+ * it opens with the product, not with a one-line package description. The text is
+ * authored per product — commercial copy, approved by the product owner — and kept in
+ * templates/n8n-adapter/about/<mcp>.md. It says what the product does for an n8n user.
+ * It does not say how the package is built or where its code is maintained: that is
+ * our plumbing, not the reader's concern (Hugo, 2026-12-03).
+ *
+ * Required: a front page with no text of its own is what this replaces.
+ */
+async function loadAbout(spec: N8nNodeSpec): Promise<string> {
+  const aboutPath = path.join(ABOUT_DIR, `${spec.nodeName}.md`);
+  try {
+    return (await fs.readFile(aboutPath, 'utf8')).trim();
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err;
+    throw new Error(
+      `'${spec.nodeName}' publishes its n8n node from its own repository, so its README is a front page and needs its opening text: write templates/n8n-adapter/about/${spec.nodeName}.md (what the product does for an n8n user; see gocertius.md).`,
+    );
+  }
+}
 
 /**
  * What a repository needs at its root and a folder inside another repository does
@@ -195,7 +224,12 @@ export async function generateN8nNode(opts: GenerateN8nNodeOptions): Promise<Gen
     // is: n8n's lint, run over a whole repository, reads tsup.config.ts as two
     // hardcoded secrets (its `entry` map) and fails.
     ...(spec.nodeRepoUrl ? [] : [{ rel: 'tsup.config.ts', content: tpl.tsupConfig(spec) }]),
-    { rel: 'README.md', content: tpl.readme(spec) },
+    {
+      rel: 'README.md',
+      content: tpl.readme(
+        spec.nodeRepoUrl ? { ...spec, aboutMarkdown: opts.aboutMarkdown ?? (await loadAbout(spec)) } : spec,
+      ),
+    },
     { rel: 'index.ts', content: tpl.index(spec) },
     {
       rel: path.posix.join('nodes', spec.className, `${spec.className}.node.ts`),

@@ -1,8 +1,10 @@
 # {{displayName}} — n8n connector
 
-> {{description}}
+{{#if aboutMarkdown}}{{{aboutMarkdown}}}
+{{else}}> {{description}}
 
 Install this connector and use {{displayName}} operations as steps inside any n8n workflow. Each operation maps to one capability of the underlying {{displayName}} platform.
+{{/if}}
 
 ## Install (self-hosted n8n)
 
@@ -71,12 +73,6 @@ This node is flagged `usableAsTool: true`, so any n8n AI Agent (n8n ≥ 1.79.0) 
 
 For best results pair with an AI Agent node running **V2** — V3 has a known empty-tool-response bug in some recent n8n versions (see [n8n issue #26202](https://github.com/n8n-io/n8n/issues/26202)).
 
-{{#if nodeRepoUrl}}## About this repository
-
-This repository is the published source of [`{{packageName}}`](https://www.npmjs.com/package/{{packageName}}). The package on npm is built and published from here, with provenance.
-
-The connector is generated together with the {{displayName}} MCP server and maintained in [its repository]({{sourceRepoUrl}}), under [`n8n-node/`]({{sourceRepoUrl}}/tree/main/n8n-node). This repository is an exact copy of that folder and is overwritten on every release, so please open issues and pull requests [there]({{sourceRepoUrl}}/issues).
-
-{{/if}}## License
+## License
 
 MIT. See [LICENSE](./LICENSE).
