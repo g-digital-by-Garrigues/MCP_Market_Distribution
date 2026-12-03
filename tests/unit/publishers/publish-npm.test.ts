@@ -192,6 +192,60 @@ describe('publishNpm', () => {
     });
   });
 
+  // npm refuses an existing version on --dry-run too. The regression sweep rehearses each
+  // product at the version its main declares, normally a published one: once the sweep
+  // stopped skipping published targets (#278), this refusal failed it for all three.
+  it('dry-run of a version that is already on npm → status="skipped", not a failure', async () => {
+    await withTempPackage(async (packageDir) => {
+      const probeExec = fakeProbe([{ stdout: '', stderr: 'E404', exitCode: 1 }]); // the probe missed it
+      const stderr =
+        'npm notice total files: 15\nnpm error You cannot publish over the previously published versions: 1.0.0.\n';
+      const { exec } = fakeExec([{ exitCode: 1, stderr }]);
+
+      const output = await publishNpm(
+        { mcp_name: 'ead-factory', version: '1.0.0', pipeline_run_id: 'run-1', dry_run: true, package_dir: packageDir },
+        { exec, probeExec, logger: silentLogger, env: { NPM_TOKEN: 'npm_x' } },
+      );
+
+      expect(output.status).toBe('skipped');
+      expect(output.dry_run).toBe(true);
+      expect(output.version_published).toBe('1.0.0');
+      expect(output.target_url).toBe('https://www.npmjs.com/package/@g-digital/mcp-ead-factory/v/1.0.0');
+    });
+  });
+
+  it('a REAL publish refused for the same reason still fails', async () => {
+    await withTempPackage(async (packageDir) => {
+      const probeExec = fakeProbe([{ stdout: '', stderr: 'E404', exitCode: 1 }]);
+      const stderr = 'npm error You cannot publish over the previously published versions: 1.0.0.\n';
+      const { exec } = fakeExec([{ exitCode: 1, stderr }]);
+
+      const output = await publishNpm(
+        { mcp_name: 'ead-factory', version: '1.0.0', pipeline_run_id: 'run-1', dry_run: false, package_dir: packageDir },
+        { exec, probeExec, logger: silentLogger, env: { NPM_TOKEN: 'npm_x' } },
+      );
+
+      expect(output.status).toBe('failed');
+    });
+  });
+
+  it('a dry-run refused for another version, or for another reason, still fails', async () => {
+    await withTempPackage(async (packageDir) => {
+      for (const stderr of [
+        'npm error You cannot publish over the previously published versions: 0.9.0.\n',
+        'npm error code E403\nnpm error 403 Forbidden\n',
+      ]) {
+        const probeExec = fakeProbe([{ stdout: '', stderr: 'E404', exitCode: 1 }]);
+        const { exec } = fakeExec([{ exitCode: 1, stderr }]);
+        const output = await publishNpm(
+          { mcp_name: 'ead-factory', version: '1.0.0', pipeline_run_id: 'run-1', dry_run: true, package_dir: packageDir },
+          { exec, probeExec, logger: silentLogger, env: { NPM_TOKEN: 'npm_x' } },
+        );
+        expect(output.status).toBe('failed');
+      }
+    });
+  });
+
   it('npm publish exit non-zero → status="failed" with classified cause + remediation', async () => {
     await withTempPackage(async (packageDir) => {
       const probeExec = fakeProbe([{ stdout: '', stderr: 'E404', exitCode: 1 }]);

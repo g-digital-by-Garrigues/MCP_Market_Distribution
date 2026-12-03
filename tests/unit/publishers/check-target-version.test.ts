@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   DEFAULT_RETRY_DELAYS_MS,
   checkTargetVersion,
+  npmRefusedAsAlreadyPublished,
   type ExecFn,
   type ExecResult,
 } from '../../../src/publishers/check-target-version.js';
@@ -183,5 +184,23 @@ describe('checkTargetVersion error paths', () => {
     );
     expect(result.status).toBe('error');
     expect(exec).not.toHaveBeenCalled();
+  });
+});
+
+describe('npmRefusedAsAlreadyPublished', () => {
+  // npm 11, verbatim from the sweep of 2026-12-03 (it says so on --dry-run too).
+  const refused = (versions: string) =>
+    `npm notice total files: 15\nnpm error You cannot publish over the previously published versions: ${versions}.\nnpm error A complete log of this run can be found in: /x.log\n`;
+
+  it('recognises the refusal for exactly the version being published', () => {
+    expect(npmRefusedAsAlreadyPublished(refused('2.1.1'), '2.1.1')).toBe(true);
+    expect(npmRefusedAsAlreadyPublished(refused('2.1.0, 2.1.1'), '2.1.1')).toBe(true);
+  });
+
+  it('is not fooled by another version, a prefix of one, or another error', () => {
+    expect(npmRefusedAsAlreadyPublished(refused('2.1.1'), '2.1.2')).toBe(false);
+    expect(npmRefusedAsAlreadyPublished(refused('2.1.10'), '2.1.1')).toBe(false);
+    expect(npmRefusedAsAlreadyPublished('npm error code E403\nnpm error 403 Forbidden', '2.1.1')).toBe(false);
+    expect(npmRefusedAsAlreadyPublished('', '2.1.1')).toBe(false);
   });
 });

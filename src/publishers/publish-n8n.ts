@@ -12,6 +12,7 @@ import {
 } from '../schemas/publisher-output.schema.js';
 import {
   checkTargetVersion,
+  npmRefusedAsAlreadyPublished,
   type CheckOptions,
   type ExecFn as ProbeExecFn,
 } from './check-target-version.js';
@@ -215,6 +216,13 @@ export async function publishN8n(
     ...(probeExec ? { exec: probeExec } : {}),
     ...(deps.probeOptions ?? {}),
   });
+  // See publish-npm.ts: what the probe saw has to be in the log.
+  log.info('target.idempotency_probe', {
+    ...baseEvent,
+    probe_status: probe.status,
+    probe_version: probe.version,
+    attempts: probe.attempts,
+  });
   if (probe.status === 'present' && probe.version === input.version) {
     const duration = now() - started;
     log.info('target.publish_skipped', { ...baseEvent, reason: 'already_published', attempts: probe.attempts });
@@ -295,6 +303,24 @@ export async function publishN8n(
       env: { npm_config_userconfig: npmrcWritten ? npmrcPath : '' },
     });
     const duration = now() - started;
+    if (result.exitCode !== 0 && isDryRun && npmRefusedAsAlreadyPublished(result.stderr, input.version)) {
+      // A rehearsal of a version that is already out — see publish-npm.ts. Dry-run only.
+      log.info('target.publish_skipped', {
+        ...baseEvent,
+        reason: 'already_published',
+        seen_by: 'npm publish --dry-run',
+        attempts: probe.attempts + 3,
+      });
+      return validate({
+        target: 'n8n',
+        status: 'skipped',
+        target_url: npmTargetUrl(pkg.name, input.version),
+        version_published: input.version,
+        duration_ms: duration,
+        attempts: probe.attempts + 3,
+        dry_run: isDryRun,
+      });
+    }
     if (result.exitCode !== 0) {
       log.error('target.publish_failed', {
         ...baseEvent,

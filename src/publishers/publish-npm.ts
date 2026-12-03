@@ -12,6 +12,7 @@ import {
 } from '../schemas/publisher-output.schema.js';
 import {
   checkTargetVersion,
+  npmRefusedAsAlreadyPublished,
   type CheckOptions,
   type ExecFn as ProbeExecFn,
 } from './check-target-version.js';
@@ -226,6 +227,15 @@ export async function publishNpm(
     ...(probeExec ? { exec: probeExec } : {}),
     ...(deps.probeOptions ?? {}),
   });
+  // What the probe saw decides whether npm is asked to publish at all; without it in
+  // the log, a publish that should have been skipped cannot be told from one that
+  // should not.
+  log.info('target.idempotency_probe', {
+    ...baseEvent,
+    probe_status: probe.status,
+    probe_version: probe.version,
+    attempts: probe.attempts,
+  });
   if (probe.status === 'present' && probe.version === input.version) {
     const duration = now() - started;
     log.info('target.publish_skipped', {
@@ -326,6 +336,26 @@ export async function publishNpm(
       env: useTokenAuth ? { npm_config_userconfig: npmrcPath } : {},
     });
     const duration = now() - started;
+    if (result.exitCode !== 0 && isDryRun && npmRefusedAsAlreadyPublished(result.stderr, input.version)) {
+      // A rehearsal of a version that is already out: npm refuses it on --dry-run too,
+      // and that refusal is the registry saying there is nothing to publish. Only on a
+      // dry-run — a real publish that hits this still fails, as before.
+      log.info('target.publish_skipped', {
+        ...baseEvent,
+        reason: 'already_published',
+        seen_by: 'npm publish --dry-run',
+        attempts: probe.attempts + 1,
+      });
+      return validate({
+        target: 'npm',
+        status: 'skipped',
+        target_url: npmTargetUrl(pkg.name, input.version),
+        version_published: input.version,
+        duration_ms: duration,
+        attempts: probe.attempts + 1,
+        dry_run: isDryRun,
+      });
+    }
     if (result.exitCode !== 0) {
       // Surface the CLI's raw stdout + stderr to OUR stderr so the
       // workflow log shows the full error inline. Without this, the
