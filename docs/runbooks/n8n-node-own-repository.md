@@ -1,0 +1,224 @@
+# Giving a product's n8n node its own repository
+
+How to move a product's n8n connector to the "mirror" model, and release it. Written on
+2026-12-03, right after doing it for GoCertius (2.1.3). The why and the design are in
+[`docs/n8n-adapter-contract.md`](../n8n-adapter-contract.md) → "Node versions" and
+"The node's own repository"; this is the procedure.
+
+**Status.** GoCertius: done, 2.1.3 published from
+`g-digital-by-Garrigues/n8n-nodes-gocertius`, waiting for n8n's review. EAD Enterprise
+Suite and EAD Factory: **not started — wait until Hugo says n8n has approved GoCertius.**
+n8n picks up a new npm version by itself: there is nothing to submit or announce.
+
+## What the model is, in five lines
+
+- The node's code stays in the MCP repo, in `n8n-node/`. Generated; never hand-edited.
+- The mirror repository is an exact copy of that folder, at its root. Never hand-edited.
+- The node is published to npm **from the mirror** (n8n follows the npm provenance).
+- The MCP repo's tag publishes the server and leaves the node out; the mirror's tag
+  publishes the node and nothing else.
+- The publish stops unless the mirror is byte-identical to the folder.
+
+## What only Hugo can do or decide — ask, do not assume
+
+| What | When |
+|---|---|
+| Go-ahead to start a product, and again before the two tags | Start; step 7 |
+| Approve the README front page (`about/<mcp>.md`) and the n8n rewordings | Step 1 |
+| Create the mirror repository, or tell you to | Step 2 |
+| Add the mirror to the org secrets `DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN` | Step 2 |
+| Add the npm trusted publisher (it expires after 2 days unused) | Step 6 |
+| Suite only: the default operation of the Evidence resource (see "Open") | Before step 3 |
+
+## Steps, per product
+
+`<mcp>` is `ead-enterprise-suite` or `ead-factory`; `<mirror>` is
+`n8n-nodes-ead-enterprise-suite` or `n8n-nodes-ead-factory`; `<repo>` is
+`EAD_Enterprise_Suite_MCP` or `EAD-Factory-MCP`. Commands run from the pipeline root
+unless a directory is named. Next versions: Suite **2.1.2**, EAD Factory **1.5.1** (patch:
+the server does not change).
+
+### 1. Pipeline PR — merge it first
+
+1. `mcp-pipeline.yaml`: add under the product
+   `n8n_mirror_repo_url: "https://github.com/g-digital-by-Garrigues/<mirror>"`.
+2. `templates/n8n-adapter/about/<mcp>.md`: the README's opening. Commercial copy, in
+   English, for an n8n user. Sources: the About of the MCP repository on GitHub and the
+   brand kit (`~/00-Proyectos/00-Activos compartidos/`, read its README first; the text of
+   the leaflets is under `texto/`). No "MCP", no provenance, no operation counts. Model:
+   `about/gocertius.md`. **Show it to Hugo before merging.**
+3. `templates/n8n-adapter/wording/<mcp>.json`: one entry per text listed under "What you
+   will find" below. Keep the fragment as small as the sentence allows; use `whole` only
+   for a text that is about the server from end to end. Model: `wording/gocertius.json`.
+4. `tests/unit/adapters/n8n-adapter/n8n-mirror.test.ts` → "the real registry" pins which
+   products have a mirror; extend it.
+5. PR, CI green, merge, confirm `ci` on `main`.
+
+From this merge on, a tag on the MCP repo no longer publishes the node. Harmless, but do
+not tag the MCP repo until step 7.
+
+### 2. The mirror repository
+
+```bash
+gh repo create g-digital-by-Garrigues/<mirror> --public --disable-wiki \
+  --homepage "<product site>" --description "<one line, from the MCP repo's About, for n8n>"
+gh repo edit g-digital-by-Garrigues/<mirror> --enable-projects=false \
+  --add-topic n8n,n8n-community-node-package,n8n-nodes,digital-trust,eidas
+```
+
+Ask Hugo to add it to the two Docker Hub org secrets, then check:
+
+```bash
+gh api repos/g-digital-by-Garrigues/<mirror>/actions/organization-secrets --jq '.secrets[].name'
+# must list BOT_PAT, DOCKERHUB_TOKEN and DOCKERHUB_USERNAME
+```
+
+### 3. The bump in the MCP repo — follow `release-checklist.md` steps 0 to 8, do NOT tag
+
+- The release note is required. Its `N8N_UPGRADE` span becomes the README's "Upgrading"
+  section: no "MCP", fields named as n8n shows them (`API Base URL`, `User Key`), and say
+  which operations stay on node version 1.
+- `/prep-mcp <mcp> --skip-tag` needs **npm 11 or later** on your machine (it writes the
+  node's lockfile). It refuses to finish while any text still says "MCP", and lists them.
+- Before opening the PR:
+
+```bash
+# Re-running the adapter must change nothing:
+pnpm tsx src/adapters/n8n-adapter/run-adapter-build.ts <mcp> <version> pending-to-publish/<mcp> /tmp/check false
+git -C pending-to-publish/<mcp> status --short            # empty
+pnpm tsx src/gates/run-track-b-layer-1.ts <mcp> /tmp/check /tmp/check/.spec.json   # passed: true, 8 checks
+# The folder as a repository, on the CURRENT Node LTS (not the Node the pipeline pins):
+docker run --rm -v "$PWD/pending-to-publish/<mcp>/n8n-node":/src:ro node:<lts> bash -lc \
+  'mkdir -p /home/node/w/p && cd /home/node/w/p && cp -R /src/. . && npm ci && npm run lint && npm run build'
+# lint: 0 errors (warnings are expected); build: "Build successful"
+```
+
+- PR, CI green, merge. The MCP repo's `main` now declares the new version, untagged.
+
+### 4. Fill the mirror
+
+```bash
+git clone https://github.com/g-digital-by-Garrigues/<mirror>.git ../../<mirror>   # beside the other clones
+pnpm tsx src/adapters/n8n-adapter/sync-n8n-mirror.ts <mcp> ../../<mirror>
+pnpm tsx src/adapters/n8n-adapter/sync-n8n-mirror.ts --verify pending-to-publish/<mcp>/n8n-node ../../<mirror>
+# in the mirror checkout: commit (no "MCP" in the message — the history is public), push main
+gh run list -R g-digital-by-Garrigues/<mirror> --workflow ci.yml --limit 1      # wait for success
+```
+
+`pending-to-publish/<mcp>` must be on the merged `main` of step 3 when you sync. The
+first push goes straight to `main` (the repository is empty); later syncs can be PRs.
+
+### 5. Rehearse from the mirror
+
+```bash
+gh workflow run publish.yml -R g-digital-by-Garrigues/<mirror> -f version=<version> -f dry_run=true
+```
+
+Green, and in it: "Track A — Layer 3" success (the Docker Hub secrets reach the mirror),
+"Verify the node's repository holds exactly what is about to be published" success, and
+"Publish n8n community node" success. Everything of the server is skipped. Do not go on
+with anything else.
+
+### 6. npm — Hugo, right before publishing
+
+npmjs.com → package `@g-digital/<mirror>` → Settings → Trusted publishing → add:
+GitHub Actions · organization `g-digital-by-Garrigues` · repository `<mirror>` · workflow
+`publish.yml` · environment empty · **Allow npm publish: checked** (new configurations do
+not allow it by default) · Allow npm dist-tag: unchecked. Do not delete the existing one.
+"Publishing access" does not need touching.
+
+### 7. The two tags, in this order — with Hugo's go-ahead
+
+```bash
+# a) MCP repo: from main == origin/main, clean
+git -C pending-to-publish/<mcp> tag v<version> && git -C pending-to-publish/<mcp> push origin v<version>
+#    wait for its run. Expected failures: "MCP Official Registry" (see below) and "Smithery".
+# b) mirror: from main == origin/main, clean
+git -C ../../<mirror> tag v<version> && git -C ../../<mirror> push origin v<version>
+#    wait for its run: 14 jobs green, the last real one "Publish n8n community node".
+```
+
+### 8. Validate — and wait before concluding anything
+
+npm keeps a new version in a "validating" state for several minutes: the metadata and
+`latest` appear first, the `.tgz` answers 404 for up to ~8 minutes more, and the pipeline
+reports the target as published as soon as `npm publish` exits 0. **Do not conclude "it
+did not publish" before ten minutes.**
+
+```bash
+curl -s https://registry.npmjs.org/@g-digital%2f<mirror>/<version> | jq '{repository, homepage, bugs, description, by: ._npmUser}'
+#   repository/homepage/bugs → the mirror; by: GitHub Actions, with a trustedPublisher
+curl -s "https://registry.npmjs.org/-/npm/v1/attestations/@g-digital%2f<mirror>@<version>" \
+  | jq -r '.attestations[] | select(.predicateType=="https://slsa.dev/provenance/v1") | .bundle.dsseEnvelope.payload' \
+  | base64 -d | jq '.predicate.buildDefinition | {repo: .externalParameters.workflow.repository, commit: .resolvedDependencies[0].digest.gitCommit}'
+#   repo → the mirror; commit → `git -C ../../<mirror> rev-parse v<version>^{commit}`
+docker run --rm node:24 npx -y @n8n/scan-community-package@1.5.0 @g-digital/<mirror>@<version>
+#   "Fetched source from github.com/g-digital-by-Garrigues/<mirror>@…" and "passed all security checks"
+gh workflow run publish.yml -R g-digital-by-Garrigues/<repo> -f version=<version> -f step=mcp-publisher
+#   the registry always fails the first time (it looks for the npm version before npm serves it)
+```
+
+Then install the published package in the local n8n and look at it in the editor
+(memory: "Entornos de prueba n8n/MCP", "Verificar en la UI real de n8n"): a saved node
+keeps its retired operations and reads "node version 1 (Latest version: 2)"; a node added
+from the panel is version 2 and does not offer them.
+
+## What you will find (dry run of 2026-12-03, sources at Suite 2.1.1 / EAD Factory 1.5.0)
+
+Both products already have their retired operations recorded, and both compile with
+n8n's CLI. Texts that mention MCP and need a `wording` entry or a rewrite:
+
+**EAD Enterprise Suite** (90 operations + 5 kept on version 1, 8 resources)
+
+| Where | Text |
+|---|---|
+| node description | "MCP server for EAD Enterprise Suite - signatures, evidence, notifications, dossiers via AI agents." — about the server throughout: `whole` |
+| `evidence_delete` | "Irreversible from the MCP." — GoCertius: "Irreversible from this connector." |
+| `session_login` | the whole text — GoCertius: "Not needed in n8n: …" |
+| release note, n8n span | the large-evidence row ("use the EAD Enterprise Suite MCP server locally, or the web app") and the two credential rows naming `MCP_API_BASE_URL` / `MCP_AUTH_USER_KEY` |
+
+**EAD Factory** (59 operations + 1 kept on version 1, 3 resources, OAuth2 credential, no AI-agent guide)
+
+| Where | Text |
+|---|---|
+| `generate_evidence` | "…or for continuity with the legacy EAD-Factory-MCP integration." |
+| `evidence_multipart_upload_start` | "…so a multipart upload cannot be finished through MCP tools." and "For a file the server can ingest (up to MCP_FILE_MAX_BYTES), use evidence_create_sealed with a FileInput file instead." |
+| `notification_document_add`, `notification_document_upload_url_create` | "No MCP tool uploads notification attachments, so this PUT is always yours." |
+| release note, n8n span | "…helper inside the MCP server that follows the platform's redirect…" |
+
+EAD Factory's node description comes from `n8n_connector_description` and is clean. Its
+credential `documentationUrl` (the lead form n8n refused) becomes the mirror's README by
+construction. Several of its texts describe what "the server" can do; in the node, check
+what the operation really does before rewording — `session_login` on GoCertius turned out
+not to work at all from n8n.
+
+## Open — raise with Hugo, do not decide
+
+- **Suite, Evidence default.** The default operation of the Evidence resource moved from
+  `large_evidence_upload_complete` (2.0.0) to `large_evidence_upload_cancel` (2.1.0): the
+  default is the first entry alphabetically, and n8n does not store a parameter left at
+  its default. A workflow saved with the default would now run another operation. n8n did
+  not mention it. Not fixed.
+- **`session_login`** answers 401 from the node on GoCertius, and the Suite shares the
+  code. Fixing or retiring it is a product decision.
+- n8n's lint reports warnings that nobody has raised (`open-ended-node-fields`,
+  `operation-name-repeats-resource`). They do not fail anything.
+
+## What went wrong on GoCertius, so it does not again
+
+| What happened | What to do |
+|---|---|
+| The mirror's first CI failed at `npm ci`: `lts/*` was Node 26, the local check had used Node 24 | Check on the current LTS (step 3). Fixed at the root (#275) |
+| A lockfile written by npm 10, or with `--package-lock-only`, is refused by `npm ci` | `/prep-mcp` enforces npm ≥ 11 and a real install |
+| npm "validating": the version looked unpublished for ~8 minutes | Wait (step 8) |
+| A new trusted publisher does not allow `npm publish` unless ticked | Step 6 |
+| The mirror needs the Docker Hub secrets although it pushes nothing there | Step 2 |
+| Dry-runs had been skipping every gate after Layer 1 | Fixed (#274): the rehearsal of step 5 is real |
+
+## Do not
+
+- Edit anything in a mirror by hand, or let the mirror get ahead of the MCP repo's folder.
+- Tag the mirror before the MCP repo carries the same tag.
+- Dispatch `step=n8n` from the MCP repo expecting the node to publish: it is skipped there, and says so.
+- Remove an entry from `templates/n8n-adapter/retired-operations/`.
+- Run the saved test node with **Delete Case File**, or anything that writes, against production.

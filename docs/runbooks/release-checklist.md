@@ -228,7 +228,7 @@ pnpm tsx src/adapters/n8n-adapter/sync-n8n-mirror.ts <mcp> <checkout of the mirr
 git checkout main && git pull && git tag v<version> && git push origin v<version>
 ```
 
-The first time a product gets a mirror, the mirror repository must be added to the org secrets `DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN` (they are shared with a list of repositories, not with all of them), and a dry-run dispatched from the mirror must come back green before any real tag. Before tagging the mirror, confirm on npmjs.com that the mirror repo + `publish.yml` is a trusted publisher of `@g-digital/n8n-nodes-<name>` (it expires two days after being added if unused). If the mirror's run stops at "Verify the node's repository holds exactly what is about to be published", the mirror was synced from something other than the released commit: sync again and move the tag. `docs/n8n-adapter-contract.md` → "The node's own repository".
+The first time a product gets a mirror, the mirror repository must be added to the org secrets `DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN` (they are shared with a list of repositories, not with all of them), and a dry-run dispatched from the mirror must come back green before any real tag. Before tagging the mirror, confirm on npmjs.com that the mirror repo + `publish.yml` is a trusted publisher of `@g-digital/n8n-nodes-<name>` (it expires two days after being added if unused). If the mirror's run stops at "Verify the node's repository holds exactly what is about to be published", the mirror was synced from something other than the released commit: sync again and move the tag. `docs/n8n-adapter-contract.md` → "The node's own repository". Moving another product to this model: [`n8n-node-own-repository.md`](./n8n-node-own-repository.md).
 
 ## Writing the release note
 
@@ -311,6 +311,8 @@ The GitHub Release is created by the `github-release` job from `.github/RELEASE_
 The Docker MCP Catalog, Cline Marketplace, and mcp.so submissions are open queues — they'll only show the new version after maintainer review.
 
 ## Submitting a new version to the n8n Creator Portal
+
+**n8n picks up a new npm version of a verified node by itself — there is nothing to submit, resend or announce** (Hugo, 2026-12-03). The rules below are about what has to be true of the published version before n8n's review looks at it; where they say "submitting", read "publishing".
 
 Learned the hard way on 2026-07-22, when the portal rejected `ead-factory` hours after a clean release (Story 17.4). Four rules:
 
