@@ -217,6 +217,19 @@ git push origin v<version>
 
 If you created the tag too early, see "Recovery: fixing a tag that points at a stale commit" below.
 
+### 11. If the product's node has its own repository: sync it and tag it
+
+Only for products with `n8n_mirror_repo_url` in `mcp-pipeline.yaml` (GoCertius since 2.1.3). The tag in step 10 published the server and deliberately left the node out; the node is published from its own repository, which has to hold exactly the `n8n-node/` folder of the release.
+
+```bash
+# From the pipeline root, with pending-to-publish/<mcp> on the released main:
+pnpm tsx src/adapters/n8n-adapter/sync-n8n-mirror.ts <mcp> <checkout of the mirror repo>
+# In the mirror checkout: branch, commit, PR, wait for its CI (npm ci + lint + build), merge.
+git checkout main && git pull && git tag v<version> && git push origin v<version>
+```
+
+The first time a product gets a mirror, the mirror repository must be added to the org secrets `DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN` (they are shared with a list of repositories, not with all of them), and a dry-run dispatched from the mirror must come back green before any real tag. Before tagging the mirror, confirm on npmjs.com that the mirror repo + `publish.yml` is a trusted publisher of `@g-digital/n8n-nodes-<name>` (it expires two days after being added if unused). If the mirror's run stops at "Verify the node's repository holds exactly what is about to be published", the mirror was synced from something other than the released commit: sync again and move the tag. `docs/n8n-adapter-contract.md` → "The node's own repository".
+
 ## Writing the release note
 
 **Where.** `.github/RELEASE_NOTES.md`, in the **MCP source repo**, written on the bump branch so it rides the tag the pipeline clones. Not at the repo root: each published repo's `.artifact-owners.yaml` lists `.github/` under `distribution:` and ends with `unlisted: forbidden`, so a new root file would be a contract violation. `README.md` cannot hold it either — prep assembles that file from the generator-owned `README.template.md` and overwrites it wholesale on every run, so anything hand-added there is destroyed on the next release.

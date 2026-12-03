@@ -3,13 +3,23 @@
   "version": "{{version}}",
   "description": "{{description}}",
   "license": "MIT",
-  "homepage": "{{sourceRepoUrl}}",
+  "homepage": "{{#if nodeRepoUrl}}{{nodeRepoUrl}}#readme{{else}}{{sourceRepoUrl}}{{/if}}",
   "author": { "name": "{{author.name}}", "email": "{{author.email}}" },
+{{#if nodeRepoUrl}}
+  "repository": {
+    "type": "git",
+    "url": "{{nodeRepoUrl}}"
+  },
+  "bugs": {
+    "url": "{{nodeRepoUrl}}/issues"
+  },
+{{else}}
   "repository": {
     "type": "git",
     "url": "{{sourceRepoUrl}}",
     "directory": "n8n-node"
   },
+{{/if}}
   "keywords": [
     "n8n",
     "n8n-community-node-package",
@@ -17,11 +27,20 @@
     "{{nodeName}}"
   ],
   "main": "dist/index.js",
+{{#if nodeRepoUrl}}
+  "scripts": {
+    "build": "n8n-node build",
+    "lint": "n8n-node lint",
+    "lint:fix": "n8n-node lint --fix",
+    "prepublishOnly": "npm run build"
+  },
+{{else}}
   "scripts": {
     "build": "tsup && copyfiles -u 0 \"nodes/**/*.png\" \"nodes/**/*.svg\" \"nodes/**/*.json\" \"credentials/**/*.png\" \"credentials/**/*.svg\" dist",
     "lint": "eslint nodes credentials --ext .ts",
     "prepublishOnly": "npm run build"
   },
+{{/if}}
   "files": [
     "dist"
   ],
@@ -39,6 +58,15 @@
   "peerDependencies": {
     "n8n-workflow": "*"
   },
+{{#if nodeRepoUrl}}
+  "devDependencies": {
+    "@n8n/node-cli": "*",
+    "@types/node": "^20.0.0",
+    "eslint": "9.39.4",
+    "n8n-workflow": "^1.79.0",
+    "typescript": "5.9.3"
+  }
+{{else}}
   "devDependencies": {
     "@types/node": "^20.0.0",
     "copyfiles": "^2.4.1",
@@ -46,4 +74,5 @@
     "tsup": "^8.0.0",
     "typescript": "^5.0.0"
   }
+{{/if}}
 }

@@ -22,6 +22,12 @@ export interface NodeVersionView {
   versionLiteral: string;
   /** `defaultVersion` line (with its leading newline), or '' for a single version. */
   defaultVersionLine: string;
+  /**
+   * `nodeVersion` of the codex file. n8n: "should have the same value as the version
+   * parameter in your main node file" — for a node with several versions, its review
+   * asked for the latest one ("2.0" for `version: [1, 2]`, GoCertius 2.1.2).
+   */
+  codexNodeVersion: string;
   /** Header-comment line naming the retired operations, or ''. */
   retiredHeaderLine: string;
   /** Resource dropdowns. Empty for a node with a flat Operation dropdown. */
@@ -87,6 +93,7 @@ export function buildNodeVersionView(spec: N8nNodeSpec): NodeVersionView {
   if (versions.length === 1) {
     return {
       versionLiteral: '1',
+      codexNodeVersion: '1.0',
       defaultVersionLine: '',
       retiredHeaderLine: '',
       resourceDropdowns: spec.resources
@@ -105,6 +112,7 @@ export function buildNodeVersionView(spec: N8nNodeSpec): NodeVersionView {
 
   const view: NodeVersionView = {
     versionLiteral: `[${versions.join(', ')}]`,
+    codexNodeVersion: `${latest}.0`,
     defaultVersionLine: `\n    defaultVersion: ${latest},`,
     retiredHeaderLine:
       `// Retired operations, kept on the node versions that had them: ` +

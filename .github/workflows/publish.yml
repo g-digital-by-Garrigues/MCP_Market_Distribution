@@ -409,10 +409,20 @@ jobs:
   preflight:
     name: Pre-flight (verify required secrets + external auth)
     needs: setup
-    if: needs.setup.outputs.dry_run != 'true'
+    # The job runs on a dry-run too and each check is skipped inside it. It used to be
+    # skipped WHOLE (`if: dry_run != 'true'` here), and a skipped job takes every job
+    # that depends on it down with it, however far downstream: Layer 1 carried an
+    # `always()` and survived, but Layer 2, Layer 3, Track B, Track C and every
+    # publisher did not. So a dry-run stopped after Layer 1 and reported green —
+    # from the day this job was added until 2026-12-03, when a dry-run was needed as a
+    # real rehearsal and had rehearsed nothing.
     runs-on: ubuntu-latest
     steps:
+      - name: Dry-run — nothing to pre-flight
+        if: needs.setup.outputs.dry_run == 'true'
+        run: echo "Dry-run publishes nothing, so no external credential is checked. The gates below still run."
       - name: Docker Hub credentials present + login works
+        if: needs.setup.outputs.dry_run != 'true'
         env:
           DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
           DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
@@ -444,6 +454,7 @@ jobs:
           echo "✓ Docker Hub: $DOCKERHUB_USERNAME authenticated"
 
       - name: BOT_PAT present with required scopes
+        if: needs.setup.outputs.dry_run != 'true'
         env:
           BOT_PAT: ${{ secrets.BOT_PAT }}
         run: |
@@ -486,6 +497,7 @@ jobs:
           echo "✓ BOT_PAT: authenticated to GitHub API"
 
       - name: SMITHERY_TOKEN present
+        if: needs.setup.outputs.dry_run != 'true'
         env:
           SMITHERY_TOKEN: ${{ secrets.SMITHERY_TOKEN }}
         run: |
@@ -504,7 +516,7 @@ jobs:
           fi
 
       - name: Summary
-        if: success()
+        if: success() && needs.setup.outputs.dry_run != 'true'
         run: |
           {
             echo "## ✓ Pre-flight passed"
@@ -536,6 +548,9 @@ jobs:
       run_mcpso: ${{ steps.read.outputs.run_mcpso }}
       run_n8n: ${{ steps.read.outputs.run_n8n }}
       run_make_rom: ${{ steps.read.outputs.run_make_rom }}
+      # 'true' when this run was started by the node's own (mirror) repository — the
+      # only place a node with a mirror is published from. See n8n-mirror.ts.
+      n8n_mirror_caller: ${{ steps.read.outputs.n8n_mirror_caller }}
       ledger_json: ${{ steps.read.outputs.ledger_json }}
     env:
       PIPELINE_RUN_ID: ${{ needs.setup.outputs.pipeline_run_id }}
@@ -548,6 +563,7 @@ jobs:
       # `b` because '' is falsy (caught in dry-run run 25853475366).
       RETRY_STEP: ${{ inputs.step }}
       RETRY_TRACK: ${{ inputs.track }}
+      DRY_RUN: ${{ needs.setup.outputs.dry_run }}
       BOT_PAT: ${{ secrets.BOT_PAT }}
       # The ledger lives HERE, not in the caller: inside this reusable workflow
       # GITHUB_REPOSITORY is the product repo, which has no releases/state — so the
@@ -1370,6 +1386,28 @@ jobs:
             "pending-to-publish/$MCP_NAME" \
             "_n8n-adapter" \
             "$DRY_RUN"
+      # A node with its own repository is published from there, and that repository
+      # is defined as an exact copy of the MCP repo's n8n-node/ folder. The adapter
+      # build above has just rewritten that folder from the MCP source at this
+      # version; the caller's checkout is the mirror at the commit being released.
+      # Any difference means the package would attest source that is not its source,
+      # so the run stops here — before the gates, long before the publish.
+      - name: Checkout the node's own repository (this run's caller)
+        if: needs.ledger-read.outputs.n8n_mirror_caller == 'true'
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ github.repository }}
+          ref: ${{ github.sha }}
+          path: _n8n-mirror
+      - name: Verify the node's repository holds exactly what is about to be published
+        if: needs.ledger-read.outputs.n8n_mirror_caller == 'true'
+        env:
+          MCP_NAME: ${{ needs.setup.outputs.mcp_name }}
+        run: |
+          set -euo pipefail
+          pnpm tsx src/adapters/n8n-adapter/sync-n8n-mirror.ts --verify \
+            "pending-to-publish/$MCP_NAME/n8n-node" \
+            "_n8n-mirror"
       - name: Upload adapter artifact
         uses: actions/upload-artifact@v4
         with:

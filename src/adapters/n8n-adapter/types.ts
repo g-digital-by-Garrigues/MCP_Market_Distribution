@@ -261,6 +261,15 @@ export interface N8nNodeSpec {
    */
   sourceRepoUrl: string;
   /**
+   * The dedicated repository this node is published from — an exact copy of the MCP
+   * repo's `n8n-node/` folder (see n8n-mirror.ts). When set, the package points at
+   * it (`repository`, `homepage`, the credential and codex documentation links), the
+   * tree carries what a repository needs at its root (licence, workflows, lint
+   * configuration) and it is built with n8n's own CLI, as n8n-nodes-starter is.
+   * Absent: the node is published from the MCP repo and rendered as before.
+   */
+  nodeRepoUrl?: string;
+  /**
    * URL where users can sign up / obtain credentials for this service.
    * Extracted from the first https URL found in server.json env var descriptions.
    * Shown in the README credentials section and credential field descriptions.

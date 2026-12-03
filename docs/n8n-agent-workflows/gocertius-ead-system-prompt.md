@@ -32,7 +32,7 @@ There is no operation to delete a case file, and no identity verification: the p
 - Instead of `session_info`, use `profile_get` — see Lifecycle 1, Step 1.
 - `evidence_upload` has no single backing endpoint: use Lifecycle 1 (`evidence_create` → PUT the bytes to `uploadFileUrl` → `evidence_seal`).
 - Instead of `signature_request_full`, run Lifecycle 3 step by step. Some operation descriptions (`signature_request_create`, `signature_request_add_document`, `activate_signature_request`) mention `signature_request_full` as a one-call alternative: on n8n it does not exist, so ignore that suggestion.
-- Large evidence uploads are not available in n8n: they need the MCP server running locally, or the web app.
+- Large evidence uploads are not available in n8n: use the web app for those.
 
 ## GENERAL RULES
 
@@ -459,4 +459,4 @@ All of steps 1-6 share the same `caseFileId`. The GoCertius connector exposes al
 
 - Source repository: see connector README on npm
 - API documentation: contact your GoCertius / EAD Trust account manager
-- Issues: open a GitHub issue on the source MCP repository
+- Issues: open a GitHub issue on the connector's repository

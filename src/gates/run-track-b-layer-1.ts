@@ -104,6 +104,12 @@ async function checkFileLayout(opts: RunTrackBLayer1Options): Promise<TrackBLaye
     'index.ts',
     path.posix.join('nodes', spec.className, `${spec.className}.node.ts`),
     path.posix.join('credentials', `${spec.credentialClassName}.credentials.ts`),
+    // A node published from its own repository (n8n review 2026-12-03) is laid out
+    // like n8n-nodes-starter: licence at the root, n8n's lint configuration, and the
+    // workflow that publishes it. Without the last one the mirror cannot publish.
+    ...(spec.nodeRepoUrl
+      ? ['LICENSE', 'eslint.config.mjs', '.gitignore', '.github/workflows/ci.yml', '.github/workflows/publish.yml']
+      : []),
   ];
   const missing: string[] = [];
   for (const rel of expected) {
@@ -131,6 +137,8 @@ async function readJson<T = unknown>(filePath: string): Promise<T> {
 interface PackageJsonShape {
   name?: string;
   version?: string;
+  repository?: { url?: string; directory?: string };
+  scripts?: Record<string, string>;
   dependencies?: Record<string, string>;
   devDependencies?: Record<string, string>;
   peerDependencies?: Record<string, string>;
@@ -226,6 +234,24 @@ async function checkPackageJson(opts: RunTrackBLayer1Options): Promise<TrackBLay
   }
   if (!pkg.peerDependencies?.['n8n-workflow']) {
     issues.push("peerDependencies must include 'n8n-workflow'");
+  }
+  if (spec.nodeRepoUrl) {
+    // npm refuses a provenance publish whose `repository.url` is not the repository
+    // doing the publishing, and n8n reads the source from that repository — so a
+    // package still pointing at the MCP repo would fail at the last step, or pass and
+    // send the reviewer to the wrong place.
+    if (pkg.repository?.url !== spec.nodeRepoUrl) {
+      issues.push(`repository.url must be the node's own repository '${spec.nodeRepoUrl}', got '${String(pkg.repository?.url)}'`);
+    }
+    if (pkg.repository?.directory !== undefined) {
+      issues.push("repository.directory must be absent: the node is at the root of its own repository");
+    }
+    if (pkg.scripts?.build !== 'n8n-node build' || pkg.scripts?.lint !== 'n8n-node lint') {
+      issues.push("scripts.build and scripts.lint must be n8n's CLI ('n8n-node build' / 'n8n-node lint'), as in n8n-nodes-starter");
+    }
+    if (!pkg.devDependencies?.['@n8n/node-cli']) {
+      issues.push("devDependencies must include '@n8n/node-cli' (n8n requires it for nodes submitted for verification)");
+    }
   }
   // peerDependencies.n8n-workflow must be '*' (n8n scan-community-package requirement)
   if (pkg.peerDependencies?.['n8n-workflow'] && pkg.peerDependencies['n8n-workflow'] !== '*') {
@@ -513,8 +539,11 @@ async function checkReadme(opts: RunTrackBLayer1Options): Promise<TrackBLayer1Ch
     }
   }
   for (const cred of spec.credentials) {
-    if (!src.includes('`' + cred.envName + '`')) {
-      missing.push(`credential '${cred.envName}'`);
+    // A node with its own repository documents its credential by the field names
+    // n8n shows ("User Key"), not by the server's environment variables.
+    const shown = spec.nodeRepoUrl ? cred.displayName : cred.envName;
+    if (!src.includes('`' + shown + '`')) {
+      missing.push(`credential '${shown}'`);
     }
   }
   if (missing.length === 0) return { name: 'readme', passed: true };

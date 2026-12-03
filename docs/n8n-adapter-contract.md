@@ -103,6 +103,42 @@ The snapshot is taken with the adapter as it is today over the old source tree �
 
 If it is **not** intended — a tool lost its `// Sourced from operation:` / `// n8n-http:` header by accident — the fix is in generation, not here.
 
+## The node's own repository
+
+n8n's review of GoCertius 2.1.2 (2026-12-03), once the versioning was accepted:
+
+> [MEDIUM] Node package lives in a subdirectory of a multi-purpose repository. The node is published from n8n-node/ inside a repository whose root is a separate MCP server project. Our verification tooling expects each published package to have its own dedicated repository laid out like n8n-nodes-starter.
+
+**The node's code stays where it is generated** — `n8n-node/` in the MCP source repo. What moves is where the package is *published from*. n8n reaches a package's source through its npm provenance, and provenance names the repository whose workflow ran `npm publish`; its scanner recognises `github.com` only. So a product can declare a mirror repository, `n8n_mirror_repo_url` in `mcp-pipeline.yaml`, and then:
+
+- **The mirror is an exact copy of the folder, never edited.** `sync-n8n-mirror.ts` writes it from `n8n-node/`. Everything the mirror needs at its root — licence, `eslint.config.mjs`, `.gitignore`, the two workflows, `package-lock.json` — is therefore part of the generated tree and also sits, inert, in the MCP repo's folder. A file the mirror had on top of the folder would be a difference nobody generated and nothing checks (`n8n-mirror.ts#compareTrees`).
+- **Only the mirror publishes the node.** The run is told who started it: from the mirror, the node and nothing else; from anywhere else, everything but the node (`n8n-mirror.ts#applyMirrorRouting`). A dry-run from anywhere still runs the node's gates.
+- **The publish refuses to run on a mirror that is not the folder.** It rebuilds the node from the MCP source at the same version and compares it with the mirror at the commit being released, byte for byte, before any gate (`sync-n8n-mirror.ts#--verify`).
+- **The tree is laid out and built like n8n-nodes-starter**: `repository.url` is the mirror, with no `directory`; `npm run build` and `npm run lint` are n8n's CLI. That is not cosmetic: n8n's lint, run over a whole repository, reads `tsup.config.ts` as two hardcoded secrets and fails, and in strict mode it demands the default `eslint.config.mjs` byte for byte.
+- **Its README is a front page, and opens with the product.** The text is authored per product in `templates/n8n-adapter/about/<mcp>.md` — commercial copy, approved by the product owner — and replaces the one-line package description at the top (`generate-n8n-node.ts#loadAbout`). It says what the product does for an n8n user; it does not say how the package is built or where its code is maintained. A product with a mirror and no such file does not build.
+- **Nothing in it says "MCP".** The connector does not present itself as a by-product of an MCP server (Hugo, 2026-12-03): not in the README, the descriptions n8n shows, the package metadata or the source headers. The build fails while anything does (`generate-n8n-node.ts#assertNoMcpMention`). Two things are exempt because they are facts: the names of fields the node really has — there the text must say exactly what the user sees, which is also why the README lists the credential by `API Base URL` and `User Key` and not by server variables — and the two lines of the publish workflow that name the pipeline's repository and its `mcp_name` input.
+- **A text authored upstream is reworded by name, never in bulk.** `templates/n8n-adapter/wording/<mcp>.json` names the node description or the operation, the fragment and its n8n wording; the build fails when the fragment is gone, because the text was rewritten upstream and someone has to read the new one (`n8n-wording.ts#applyN8nWording`). This is a bounded exception to "the pipeline carries authored text, it does not write it" — the cleaner fix is for generation to emit n8n wording, as it already does with `n8n_connector_description` on EAD Factory. GoCertius has three entries: its description, `evidence_delete`, and `session_login`. The last is replaced whole and says "Not needed in n8n": the operation answers 401 from the node (it posts to `/user-keys/session` without the key; the node signs in by itself), and has since it was added. Open — fixing or retiring it is a product decision.
+- **The AI-agent guide travels with it.** A product that has one gets a copy at `docs/ai-agent-system-prompt.md`, and its README links to that file instead of to this repository.
+- **The lockfile is written by `/prep-mcp`, with npm 11 or later, from a real install.** A lockfile npm 10 writes for this tree is refused by npm 10's own `npm ci`, and so is one written with `--package-lock-only`. Every other build keeps the lockfile and checks it still names this version (`run-adapter-build.ts#ensureNodeLockfile`).
+
+A product without `n8n_mirror_repo_url` is rendered and published exactly as before.
+
+**Releasing a product whose node has a mirror** — two tags, in this order:
+
+```bash
+# 1. The MCP repo, as always: bump, release note, /prep-mcp, PR, merge, tag.
+#    Its run publishes the server everywhere and says it is leaving the node out.
+
+# 2. The mirror, from a checkout of it (pipeline root, MCP clone at the released commit):
+pnpm tsx src/adapters/n8n-adapter/sync-n8n-mirror.ts <mcp> <mirror checkout>
+#    review the diff, PR, merge — the mirror's CI runs `npm ci`, lint and build —
+#    then tag v<version> on its main. That run rebuilds, compares, gates and publishes.
+```
+
+**Org secrets the mirror repository needs** (Organization → Settings → Secrets and variables → Actions → *Repository access* of each): `BOT_PAT`, and **`DOCKERHUB_USERNAME` + `DOCKERHUB_TOKEN`** even though the mirror pushes nothing to Docker Hub. Its run goes through the server's gates before the node's — Track B starts only after Track A Layer 3 — and Layer 3 logs in to Docker Hub to pull base images without the anonymous rate limit; pre-flight checks the same two on a real publish. On 2026-12-03 `BOT_PAT` was shared with every public repository and the two Docker Hub secrets with a list of five, so a new mirror has to be added to that list. A dry-run from the mirror fails at Layer 3 when they are missing, which is the cheap place to find out.
+
+The MCP tag must exist first: the mirror's run clones the MCP source at `v<version>`. On npm, the mirror repository and its `publish.yml` must be a trusted publisher of the node package **before** the mirror is tagged; a new trusted publisher expires if it does not publish within two days. A package can have several, so the old one (the MCP repo) can stay until the first publish from the mirror has succeeded.
+
 **What this does not cover.** The check compares operations and node versions. It does not compare a dropdown's *default*: the default operation of a resource is its first entry alphabetically, so adding an operation that sorts first moves it, and n8n does not store a parameter left at its default. EAD Enterprise Suite's Evidence resource moved from `large_evidence_upload_complete` (2.0.0) to `large_evidence_upload_cancel` (2.1.0) that way. Open.
 
 ## Which scanner version the `official_linter` gate runs

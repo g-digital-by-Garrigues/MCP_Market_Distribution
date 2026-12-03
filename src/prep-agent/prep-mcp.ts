@@ -291,6 +291,9 @@ export async function prepMcp(opts: PrepMcpOptions): Promise<PrepMcpResult> {
         outputDir: adapterTmp,
         dryRun: false,
         repoRoot,
+        // Only matters for a node with its own repository: its lockfile is rewritten
+        // here, at prep, and kept as-is by the publish.
+        refreshLockfile: true,
       });
     } catch (err) {
       // Two different things used to land here and get the same shrug.

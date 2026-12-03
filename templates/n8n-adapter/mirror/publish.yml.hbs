@@ -1,0 +1,64 @@
+name: Publish
+
+# Publishes {{packageName}} to npm from this repository.
+#
+# The publish logic lives in g-digital's distribution pipeline, called at the bottom
+# of this file: it rebuilds the connector at the same version, stops unless the
+# result is byte-identical to this repository, runs its gates and publishes.
+#
+# To release: sync this repository, merge to main, then
+#   git tag v<VERSION> && git push origin v<VERSION>
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to publish"
+        required: true
+        type: string
+      dry_run:
+        description: "Dry-run — run every gate, publish nothing"
+        required: false
+        type: boolean
+        default: false
+
+# What the reusable pipeline workflow needs granted by its caller:
+#   id-token:write      — npm trusted publishing
+#   contents:write      — requested by pipeline jobs that do not run from here
+#   pull-requests:write — the release-report comment
+permissions:
+  contents: write
+  id-token: write
+  pull-requests: write
+
+jobs:
+  prepare:
+    name: Extract version from tag or input
+    runs-on: ubuntu-latest
+    outputs:
+      version: $\{{ steps.v.outputs.version }}
+    steps:
+      - id: v
+        env:
+          INPUT_VERSION: $\{{ inputs.version }}
+        run: |
+          if [ -n "$INPUT_VERSION" ]; then
+            echo "version=$INPUT_VERSION" >> "$GITHUB_OUTPUT"
+          else
+            echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+          fi
+
+  publish:
+    name: Publish via the g-digital distribution pipeline
+    needs: prepare
+    uses: g-digital-by-Garrigues/MCP_Market_Distribution/.github/workflows/publish.yml@main
+    with:
+      mcp_name: {{nodeName}}
+      version: $\{{ needs.prepare.outputs.version }}
+      step: all
+      track: b
+      dry_run: $\{{ inputs.dry_run == true }}
+    secrets: inherit
