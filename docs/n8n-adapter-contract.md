@@ -124,6 +124,8 @@ n8n's review of GoCertius 2.1.2 (2026-12-03), once the versioning was accepted:
 
 A product without `n8n_mirror_repo_url` is rendered and published exactly as before.
 
+The step-by-step for moving a product to this model, with what was learned doing GoCertius: [`docs/runbooks/n8n-node-own-repository.md`](runbooks/n8n-node-own-repository.md).
+
 **Releasing a product whose node has a mirror** — two tags, in this order:
 
 ```bash
