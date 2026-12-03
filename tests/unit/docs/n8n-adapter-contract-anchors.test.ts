@@ -43,6 +43,7 @@ const FILES: Readonly<Record<string, string>> = {
   'version-view.ts': 'src/adapters/n8n-adapter/version-view.ts',
   'run-adapter-build.ts': 'src/adapters/n8n-adapter/run-adapter-build.ts',
   'n8n-mirror.ts': 'src/adapters/n8n-adapter/n8n-mirror.ts',
+  'n8n-wording.ts': 'src/adapters/n8n-adapter/n8n-wording.ts',
   'sync-n8n-mirror.ts': 'src/adapters/n8n-adapter/sync-n8n-mirror.ts',
 };
 

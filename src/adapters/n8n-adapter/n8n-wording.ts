@@ -1,0 +1,116 @@
+import { promises as fs } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { z } from 'zod';
+import type { N8nOperationSpec } from './types.js';
+
+// n8n wording: the few places where a text authored for the MCP server cannot be
+// shown to an n8n user as it is.
+//
+// The rule of the house is that the pipeline carries authored text and does not write
+// it (FR62). This is a bounded exception, decided by Hugo on 2026-12-03: the n8n
+// connector must not present itself as a by-product of an MCP server, so a text that
+// names "the MCP", "this MCP server" or one of its environment variables is reworded
+// for n8n. Names of fields the node really has are never touched — there the text has
+// to say exactly what the user sees.
+//
+// It is deliberately NOT a search-and-replace over everything. Each entry names one
+// text and the fragment it replaces, and the build FAILS when the fragment is no
+// longer there: generation rewrote the text, and someone has to read the new one
+// before deciding what n8n shows. A rule that kept "cleaning" silently is the
+// AI-refine that rewrote published copy in Epic 18.
+//
+// templates/n8n-adapter/wording/<mcp>.json:
+//   description          the node's one-line description (n8n panel, npm)
+//   operations.<name>    an operation's description
+// Each: { find, replace } replaces that fragment; with `whole: true` the fragment is
+// only the anchor and `replace` becomes the whole text — for a description that is
+// about the MCP server from end to end.
+
+const WORDING_DIR = path.resolve(
+  path.dirname(fileURLToPath(import.meta.url)),
+  '..',
+  '..',
+  '..',
+  'templates',
+  'n8n-adapter',
+  'wording',
+);
+
+const entrySchema = z
+  .object({
+    find: z.string().min(1),
+    replace: z.string().min(1),
+    whole: z.boolean().optional(),
+  })
+  .strict();
+
+const wordingSchema = z
+  .object({
+    schema_version: z.literal(1),
+    mcp_name: z.string().min(1),
+    description: entrySchema.optional(),
+    operations: z.record(z.string().regex(/^[a-z][a-z0-9_]*$/), entrySchema).optional(),
+  })
+  .strict();
+
+export type N8nWording = z.infer<typeof wordingSchema>;
+type WordingEntry = z.infer<typeof entrySchema>;
+
+export class N8nWordingError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'N8nWordingError';
+  }
+}
+
+/** The product's n8n wording, or null when it has none. */
+export async function loadN8nWording(mcpName: string, dir: string = WORDING_DIR): Promise<N8nWording | null> {
+  const filePath = path.join(dir, `${mcpName}.json`);
+  let text: string;
+  try {
+    text = await fs.readFile(filePath, 'utf8');
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return null;
+    throw err;
+  }
+  const parsed = wordingSchema.safeParse(JSON.parse(text));
+  if (!parsed.success) {
+    const detail = parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ');
+    throw new N8nWordingError(`${filePath} is not a valid n8n wording file: ${detail}`);
+  }
+  if (parsed.data.mcp_name !== mcpName) {
+    throw new N8nWordingError(`${filePath} declares mcp_name '${parsed.data.mcp_name}' but was loaded for '${mcpName}'.`);
+  }
+  return parsed.data;
+}
+
+function reword(text: string, entry: WordingEntry, what: string, mcpName: string): string {
+  if (!text.includes(entry.find)) {
+    throw new N8nWordingError(
+      `The n8n wording for ${what} no longer applies: its text does not contain ${JSON.stringify(entry.find)}. ` +
+        `The text was rewritten upstream. Read the new one and update or remove the entry in templates/n8n-adapter/wording/${mcpName}.json. Current text: ${JSON.stringify(text)}`,
+    );
+  }
+  return entry.whole ? entry.replace : text.replace(entry.find, entry.replace);
+}
+
+/** Applies the wording to the node description and to the operations, in place. */
+export function applyN8nWording(
+  wording: N8nWording | null,
+  target: { mcpName: string; description: string; operations: N8nOperationSpec[] },
+): string {
+  if (!wording) return target.description;
+  for (const [name, entry] of Object.entries(wording.operations ?? {})) {
+    const op = target.operations.find((o) => o.name === name);
+    if (!op) {
+      throw new N8nWordingError(
+        `templates/n8n-adapter/wording/${target.mcpName}.json rewords operation '${name}', which the node no longer has. Remove the entry.`,
+      );
+    }
+    op.description = reword(op.description, entry, `operation '${name}'`, target.mcpName);
+  }
+  return wording.description
+    ? reword(target.description, wording.description, 'the node description', target.mcpName)
+    : target.description;
+}

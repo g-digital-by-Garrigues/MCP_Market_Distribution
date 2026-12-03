@@ -15,6 +15,7 @@ import type {
 } from './types.js';
 import { loadRetiredOperations, RetiredOperationsError } from './retired-operations.js';
 import { loadN8nMirrorRepoUrl } from './n8n-mirror.js';
+import { applyN8nWording, loadN8nWording, N8nWordingError, type N8nWording } from './n8n-wording.js';
 import { resolveMcpEntryRelPath } from '../../utils/resolve-mcp-entry.js';
 import { readEmittedEnvDefaults } from '../../utils/read-emitted-env-defaults.js';
 import { readReleaseNotes } from '../../utils/release-notes.js';
@@ -66,6 +67,11 @@ export interface BuildN8nNodeSpecInput {
    * tests.
    */
   readonly n8nMirrorRepoUrl?: string | null;
+  /**
+   * The product's n8n wording (see n8n-wording.ts). Defaults to
+   * templates/n8n-adapter/wording/<mcp>.json; `null` forces none. Injected by tests.
+   */
+  readonly n8nWording?: N8nWording | null;
 }
 
 export interface BuildN8nNodeSpecResult {
@@ -1102,6 +1108,26 @@ export async function buildN8nNodeSpec(
     );
   }
 
+  // --- n8n wording: texts authored for the MCP server, reworded for an n8n user ---
+  // Applied to the live operations before anything derives from their descriptions.
+  // The node description is reworded with them and used further down.
+  const rawNodeDescription =
+    distribution.n8n_connector_description ??
+    server.description ??
+    `${distribution.n8n_connector_display_name ?? toTitleCase(distribution.n8n_adapter_target_name.replace(/^n8n-nodes-/, ''))} connector for n8n.`;
+  let nodeDescription: string;
+  try {
+    const wording = input.n8nWording === undefined ? await loadN8nWording(input.mcpName) : input.n8nWording;
+    nodeDescription = applyN8nWording(wording, {
+      mcpName: input.mcpName,
+      description: rawNodeDescription,
+      operations,
+    });
+  } catch (err) {
+    if (err instanceof N8nWordingError) throw new BuildN8nNodeSpecError('node_repository', err.message);
+    throw err;
+  }
+
   // --- Resource grouping for the n8n resource+operation UI pattern ---
   // Operations are grouped by name prefix into logical resource domains.
   // Only generated for nodes with many operations (>=8) to avoid adding
@@ -1427,8 +1453,7 @@ export async function buildN8nNodeSpec(
     // ensure the description uses connector framing ("EAD Factory connector
     // for n8n") rather than the default "n8n community node for ... MCP".
     displayName: connectorDisplayName,
-    description:
-      distribution.n8n_connector_description ?? server.description ?? `${connectorDisplayName} connector for n8n.`,
+    description: nodeDescription,
     nodeName: input.mcpName,
     paramName,
     resourceDisplayName: resourceLabel,

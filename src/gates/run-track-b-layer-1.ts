@@ -539,8 +539,11 @@ async function checkReadme(opts: RunTrackBLayer1Options): Promise<TrackBLayer1Ch
     }
   }
   for (const cred of spec.credentials) {
-    if (!src.includes('`' + cred.envName + '`')) {
-      missing.push(`credential '${cred.envName}'`);
+    // A node with its own repository documents its credential by the field names
+    // n8n shows ("User Key"), not by the server's environment variables.
+    const shown = spec.nodeRepoUrl ? cred.displayName : cred.envName;
+    if (!src.includes('`' + shown + '`')) {
+      missing.push(`credential '${shown}'`);
     }
   }
   if (missing.length === 0) return { name: 'readme', passed: true };

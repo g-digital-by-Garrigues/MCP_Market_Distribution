@@ -144,6 +144,44 @@ export interface GenerateN8nNodeOptions {
 }
 
 const MIRROR_TEMPLATES_DIR = path.join(TEMPLATES_DIR, 'mirror');
+const REPO_ROOT = path.resolve(TEMPLATES_DIR, '..', '..');
+
+// The AI-agent guide a node's README points at. It lives in this repository's docs;
+// a node with its own repository carries a copy, so its README links to a file beside
+// it instead of sending the reader to the pipeline's repository.
+const AGENT_GUIDES: Readonly<Record<string, string>> = {
+  gocertius: 'docs/n8n-agent-workflows/gocertius-ead-system-prompt.md',
+  'ead-enterprise-suite': 'docs/n8n-agent-workflows/gocertius-ead-system-prompt.md',
+};
+const AGENT_GUIDE_REL = 'docs/ai-agent-system-prompt.md';
+
+// The two README lines that point at the full guide, exactly as they have always been
+// rendered for a node published from the MCP repo.
+const LEGACY_GUIDE_LINE = "**\u2192 Full system prompt and workflow guide:** [`@g-digital/n8n-agent-system-prompt`](https://www.npmjs.com/package/@g-digital/mcp-gocertius) \u2014 see the `docs/n8n-agent-workflows/gocertius-ead-system-prompt.md` in [MCP_Market_Distribution](https://github.com/g-digital-by-Garrigues/MCP_Market_Distribution/blob/main/docs/n8n-agent-workflows/gocertius-ead-system-prompt.md).";
+const LEGACY_GUIDE_SNIPPET_LINE = "See the full lifecycle guide at: https://github.com/g-digital-by-Garrigues/MCP_Market_Distribution/blob/main/docs/n8n-agent-workflows/gocertius-ead-system-prompt.md";
+
+/** What README.md.hbs needs beyond the spec: the opening text and the guide links. */
+async function buildReadmeView(
+  spec: N8nNodeSpec,
+  aboutMarkdown: string | undefined,
+): Promise<{ aboutMarkdown?: string; agentGuideBlock: string; agentGuideSnippetLine: string }> {
+  if (!spec.nodeRepoUrl) {
+    return {
+      agentGuideBlock: `${LEGACY_GUIDE_LINE}\n\n`,
+      agentGuideSnippetLine: `${LEGACY_GUIDE_SNIPPET_LINE}\n`,
+    };
+  }
+  const hasGuide = AGENT_GUIDES[spec.nodeName] !== undefined;
+  return {
+    aboutMarkdown: aboutMarkdown ?? (await loadAbout(spec)),
+    agentGuideBlock: hasGuide
+      ? `**→ Full system prompt and workflow guide:** [\`${AGENT_GUIDE_REL}\`](./${AGENT_GUIDE_REL}).\n\n`
+      : '',
+    agentGuideSnippetLine: hasGuide
+      ? `See the full lifecycle guide at: ${spec.nodeRepoUrl}/blob/main/${AGENT_GUIDE_REL}\n`
+      : '',
+  };
+}
 const ABOUT_DIR = path.join(TEMPLATES_DIR, 'about');
 
 /**
@@ -199,6 +237,49 @@ async function mirrorOnlyFiles(
   return files;
 }
 
+/**
+ * A node with its own repository does not present itself as a by-product of an MCP
+ * server (Hugo, 2026-12-03): nothing a user or a reviewer reads in it says "MCP" —
+ * README, descriptions shown in n8n, package metadata, source comments. Two things are
+ * exempt because they are facts, not presentation: the names of fields the node really
+ * has (the text must say exactly what the user sees), and the two lines of the publish
+ * workflow that name the pipeline's repository and its `mcp_name` input.
+ *
+ * It fails the build instead of rewording on its own: a text authored upstream that
+ * mentions the MCP needs a human to decide what n8n shows, in
+ * templates/n8n-adapter/wording/<mcp>.json (see n8n-wording.ts).
+ */
+export function assertNoMcpMention(files: ReadonlyArray<{ rel: string; content: string }>, spec: N8nNodeSpec): void {
+  const fieldNames = new Set<string>();
+  const collect = (...names: Array<string | undefined>): void => {
+    for (const n of names) if (n && /mcp/i.test(n)) fieldNames.add(n);
+  };
+  for (const op of [...spec.operations, ...(spec.retiredOperations ?? []).map((r) => r.operation)]) {
+    for (const p of [...op.properties, ...(op.additionalFields ?? [])]) collect(p.name, p.displayName);
+  }
+  for (const c of spec.credentials) collect(c.propName, c.displayName);
+  const withoutFieldNames = (line: string): string =>
+    [...fieldNames].sort((a, b) => b.length - a.length).reduce((text, name) => text.split(name).join(''), line);
+
+  const PIPELINE_REFERENCE = /^\s*(uses: g-digital-by-Garrigues\/MCP_Market_Distribution\/\.github\/workflows\/publish\.yml@main|mcp_name: [a-z0-9-]+)\s*$/;
+  const found: string[] = [];
+  for (const { rel, content } of files) {
+    const isPublishWorkflow = rel === '.github/workflows/publish.yml';
+    content.split('\n').forEach((line, i) => {
+      if (isPublishWorkflow && PIPELINE_REFERENCE.test(line)) return;
+      if (/mcp/i.test(withoutFieldNames(line))) {
+        const at = line.search(/mcp/i);
+        found.push(`${rel}:${i + 1}: …${line.slice(Math.max(0, at - 50), at + 50).trim()}…`);
+      }
+    });
+  }
+  if (found.length === 0) return;
+  throw new Error(
+    `The n8n node of '${spec.nodeName}' is published from its own repository and must not mention MCP in anything a user or reviewer reads, but it does in ${found.length} place${found.length === 1 ? '' : 's'}:\n  ${found.slice(0, 12).join('\n  ')}${found.length > 12 ? `\n  … and ${found.length - 12} more` : ''}\n` +
+      `If the text is the pipeline's, reword the template. If it is in the README's "Upgrading" section, it comes from the N8N_UPGRADE span of the product's .github/RELEASE_NOTES.md: name the fields as n8n shows them. If it was authored upstream (an operation or node description), add its n8n wording to templates/n8n-adapter/wording/${spec.nodeName}.json.`,
+  );
+}
+
 export interface GenerateN8nNodeResult {
   /** Files written, relative to outputDir, sorted lexicographically. */
   filesWritten: string[];
@@ -224,12 +305,10 @@ export async function generateN8nNode(opts: GenerateN8nNodeOptions): Promise<Gen
     // is: n8n's lint, run over a whole repository, reads tsup.config.ts as two
     // hardcoded secrets (its `entry` map) and fails.
     ...(spec.nodeRepoUrl ? [] : [{ rel: 'tsup.config.ts', content: tpl.tsupConfig(spec) }]),
-    {
-      rel: 'README.md',
-      content: tpl.readme(
-        spec.nodeRepoUrl ? { ...spec, aboutMarkdown: opts.aboutMarkdown ?? (await loadAbout(spec)) } : spec,
-      ),
-    },
+    { rel: 'README.md', content: tpl.readme({ ...spec, ...(await buildReadmeView(spec, opts.aboutMarkdown)) }) },
+    ...(spec.nodeRepoUrl && AGENT_GUIDES[spec.nodeName]
+      ? [{ rel: AGENT_GUIDE_REL, content: await fs.readFile(path.join(REPO_ROOT, AGENT_GUIDES[spec.nodeName]!), 'utf8') }]
+      : []),
     { rel: 'index.ts', content: tpl.index(spec) },
     {
       rel: path.posix.join('nodes', spec.className, `${spec.className}.node.ts`),
@@ -245,6 +324,8 @@ export async function generateN8nNode(opts: GenerateN8nNodeOptions): Promise<Gen
     },
     ...(spec.nodeRepoUrl ? await mirrorOnlyFiles(spec, opts.sourceLicenseAbsPath) : []),
   ];
+
+  if (spec.nodeRepoUrl) assertNoMcpMention(writes, spec);
 
   // Sorted so the `filesWritten` output is deterministic regardless of
   // platform fs.readdir ordering — tests can snapshot it.
