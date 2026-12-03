@@ -11,9 +11,11 @@ import type {
   N8nOperationSpec,
   N8nPreflightGuard,
   N8nProperty,
+  N8nPinnedDefault,
   N8nRetiredOperation,
 } from './types.js';
-import { loadRetiredOperations, RetiredOperationsError } from './retired-operations.js';
+import { loadPinnedDefaults, loadRetiredOperations, RetiredOperationsError } from './retired-operations.js';
+import { pinnedDefaultProblems } from './version-view.js';
 import { loadN8nMirrorRepoUrl } from './n8n-mirror.js';
 import { applyN8nWording, loadN8nWording, N8nWordingError, type N8nWording } from './n8n-wording.js';
 import { resolveMcpEntryRelPath } from '../../utils/resolve-mcp-entry.js';
@@ -61,6 +63,12 @@ export interface BuildN8nNodeSpecInput {
    * an OLD source tree and must not find the operation it is about to record.
    */
   readonly retiredOperations?: readonly N8nRetiredOperation[];
+  /**
+   * Dropdown defaults fixed for released node versions (see N8nPinnedDefault).
+   * Defaults to the `defaults` of the same registry file. Injected by tests, and by
+   * snapshot-retired-operations.ts, whose old source tree they were not written for.
+   */
+  readonly pinnedDefaults?: readonly N8nPinnedDefault[];
   /**
    * The node's mirror repository (see n8n-mirror.ts). Defaults to the product's
    * `n8n_mirror_repo_url` in mcp-pipeline.yaml; `null` forces "no mirror". Injected by
@@ -1223,8 +1231,10 @@ export async function buildN8nNodeSpec(
   // what the MCP exposes today (the gates call the MCP once per entry). They join the
   // per-operation tables below, because a node saved on an old version still runs them.
   let retiredOperations: readonly N8nRetiredOperation[];
+  let pinnedDefaults: readonly N8nPinnedDefault[];
   try {
     retiredOperations = input.retiredOperations ?? (await loadRetiredOperations(input.mcpName));
+    pinnedDefaults = input.pinnedDefaults ?? (await loadPinnedDefaults(input.mcpName));
   } catch (err) {
     if (err instanceof RetiredOperationsError) {
       throw new BuildN8nNodeSpecError('retired_operations', err.message);
@@ -1248,6 +1258,23 @@ export async function buildN8nNodeSpec(
         `Retired operations ${noResource.map((n) => `'${n}'`).join(', ')} of '${input.mcpName}' record no resource, but the node groups its operations by resource — they would be unreachable on the node versions that keep them.`,
       );
     }
+  }
+
+  // A pinned default must name a dropdown this node has and an option it offers on
+  // every version the pin covers; otherwise the node would preselect something that
+  // is not in its list.
+  const pinProblems = pinnedDefaultProblems({
+    operations,
+    ...(computedResources ? { resources: computedResources } : {}),
+    retiredOperations: [...retiredOperations],
+    pinnedDefaults: [...pinnedDefaults],
+  });
+  if (pinProblems.length > 0) {
+    throw new BuildN8nNodeSpecError(
+      'retired_operations',
+      `The dropdown defaults recorded for '${input.mcpName}' do not fit its node: ${pinProblems.join('; ')}. ` +
+        `Fix the \`defaults\` list of templates/n8n-adapter/retired-operations/${input.mcpName}.json.`,
+    );
   }
 
   // --- Auto-ID output field map ---
@@ -1459,6 +1486,7 @@ export async function buildN8nNodeSpec(
     resourceDisplayName: resourceLabel,
     operations,
     ...(retiredOperations.length > 0 ? { retiredOperations: [...retiredOperations] } : {}),
+    ...(pinnedDefaults.length > 0 ? { pinnedDefaults: [...pinnedDefaults] } : {}),
     credentials,
     credentialClassName,
     credentialParamName,

@@ -28,7 +28,7 @@ n8n picks up a new npm version by itself: there is nothing to submit or announce
 | Create the mirror repository, or tell you to | Step 2 |
 | Add the mirror to the org secrets `DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN` | Step 2 |
 | Add the npm trusted publisher (it expires after 2 days unused) | Step 6 |
-| Suite only: the default operation of the Evidence resource (see "Open") | Before step 3 |
+| What to do with `session_login` (see "Open") | Before step 3 |
 
 ## Steps, per product
 
@@ -194,15 +194,30 @@ not to work at all from n8n.
 
 ## Open — raise with Hugo, do not decide
 
-- **Suite, Evidence default.** The default operation of the Evidence resource moved from
-  `large_evidence_upload_complete` (2.0.0) to `large_evidence_upload_cancel` (2.1.0): the
-  default is the first entry alphabetically, and n8n does not store a parameter left at
-  its default. A workflow saved with the default would now run another operation. n8n did
-  not mention it. Not fixed.
-- **`session_login`** answers 401 from the node on GoCertius, and the Suite shares the
-  code. Fixing or retiring it is a product decision.
+- **`session_login`** fails from the node on both GoCertius and the Suite ("Authorization
+  failed - please check your credentials", with a credential that works — checked live on
+  2026-12-03 with GoCertius 2.1.3 and Suite 2.1.1). It has since 2.0.0: the node posts to
+  `/user-keys/session` without the key, and signs in by itself on every run anyway.
+  Nothing depends on it. Hugo has not decided between leaving it with the "Not needed in
+  n8n" text, retiring it from new nodes, or making it do what the server's tool does
+  (sign in, report the user and the expiry). **Ask him before the Suite's bump**: the
+  Suite's node version 2 is not out yet, so retiring it there costs no extra version;
+  after 2.1.2 it would.
 - n8n's lint reports warnings that nobody has raised (`open-ended-node-fields`,
   `operation-name-repeats-resource`). They do not fail anything.
+
+## Closed since this was written
+
+- **Suite, Evidence default** (2026-12-03, #277). The Evidence resource preselected
+  `large_evidence_upload_complete` in 2.0.0 and `large_evidence_upload_cancel` from 2.1.0,
+  because the default was the first option alphabetically and n8n does not store a
+  parameter left at its default. Decided with Hugo and recorded in the `defaults` of
+  `templates/n8n-adapter/retired-operations/ead-enterprise-suite.json`: node version 1
+  preselects what 2.0.0 did; from version 2, "Create Evidence". There is nothing to do in
+  step 1 for it — but **say it in the Suite's release note** (`N8N_UPGRADE` span): a node
+  saved on 2.1.0 or 2.1.1 with Evidence and the operation left as preselected goes back
+  to "Complete Large Evidence Upload". `/prep-mcp` now refuses any build that moves a
+  released default; see "Node versions" in the contract.
 
 ## What went wrong on GoCertius, so it does not again
 

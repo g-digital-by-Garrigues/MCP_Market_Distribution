@@ -5,7 +5,8 @@ import { fileURLToPath } from 'node:url';
 import { buildN8nNodeSpec, BuildN8nNodeSpecError } from './build-node-spec.js';
 import { generateN8nNode, copyN8nNodeSource } from './generate-n8n-node.js';
 import { normalizeGeneratedNode } from './normalize-generated-node.js';
-import { droppedFromReleasedNode, readReleasedNodeFacts } from './retired-operations.js';
+import { describeDropdown, droppedFromReleasedNode, movedDefaults, readReleasedNodeFacts } from './retired-operations.js';
+import { buildNodeVersionView, dropdownDefaults } from './version-view.js';
 import type { N8nNodeSpec } from './types.js';
 import { loadDistributionConfig } from '../../distribution/load-distribution-config.js';
 
@@ -187,7 +188,10 @@ export async function assertNothingDroppedFromReleasedNode(
     operations: spec.operations.map((op) => op.name),
     retired: spec.retiredOperations,
   });
-  if (dropped.operations.length === 0 && dropped.versions.length === 0) return;
+  if (dropped.operations.length === 0 && dropped.versions.length === 0) {
+    assertReleasedDefaultsKept(released, mcpName, spec);
+    return;
+  }
   const lastVersion = Math.max(...released.versions);
   const problems = [
     ...(dropped.operations.length > 0
@@ -204,6 +208,56 @@ export async function assertNothingDroppedFromReleasedNode(
           `\`pnpm tsx src/adapters/n8n-adapter/snapshot-retired-operations.ts ${mcpName} <tree of the last release that had ${dropped.operations.length === 1 ? 'it' : 'them'}, built> ${lastVersion} <this version> ${dropped.operations.join(' ')}\`. `
         : '') +
       `See "Node versions" in docs/n8n-adapter-contract.md.`,
+  );
+}
+
+/**
+ * Refuses a node that would preselect another option than the released one does, on a
+ * node version that is already out.
+ *
+ * n8n does not store a parameter left at its default. A node saved with the
+ * preselected operation has no `operation` in the workflow; it runs whatever the
+ * installed package preselects. The default is the first option in alphabetical order
+ * unless the registry pins one, so a new operation that sorts first silently changes
+ * what those nodes do — the EAD Enterprise Suite's Evidence resource went from
+ * "Complete Large Evidence Upload" (2.0.0) to "Cancel Large Evidence Upload" (2.1.0)
+ * that way, and nothing noticed.
+ *
+ * Keeping a released default takes a pin with that value. Changing one on purpose takes
+ * a pin that also says which released value it `replaces`; nothing else gets through.
+ */
+function assertReleasedDefaultsKept(
+  released: NonNullable<ReturnType<typeof readReleasedNodeFacts>>,
+  mcpName: string,
+  spec: N8nNodeSpec,
+): void {
+  const moved = movedDefaults(released, dropdownDefaults(buildNodeVersionView(spec)));
+  if (moved.length === 0) return;
+  const lines = moved.map(
+    (m) =>
+      `the ${describeDropdown(m)} preselects '${m.released}' on node version ${m.version} and would preselect '${m.next}'`,
+  );
+  const pins = moved
+    // One pin per dropdown covers every released version at or below it.
+    .filter((m, i) => moved.findIndex((x) => x.dropdown === m.dropdown && x.resource === m.resource) === i)
+    .map((m) => {
+      const upTo = Math.max(
+        ...moved.filter((x) => x.dropdown === m.dropdown && x.resource === m.resource).map((x) => x.version),
+      );
+      return JSON.stringify({
+        dropdown: m.dropdown,
+        ...(m.resource ? { resource: m.resource } : {}),
+        lastVersion: upTo,
+        value: m.released,
+        reason: '<which release shipped it>',
+      });
+    });
+  throw new BuildN8nNodeSpecError(
+    'retired_operations',
+    `In the n8n node last released for '${mcpName}', ${lines.join('; ')}. ` +
+      `n8n does not store a parameter left at its default, so a workflow saved with the preselected option would run the other one after the update, with no warning. ` +
+      `To keep what was released, add to the \`defaults\` list of templates/n8n-adapter/retired-operations/${mcpName}.json: ${pins.join(', ')}. ` +
+      `To change it on purpose, pin the new value there and add "replaces" with the released one. See "Node versions" in docs/n8n-adapter-contract.md.`,
   );
 }
 

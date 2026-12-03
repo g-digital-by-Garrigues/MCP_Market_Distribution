@@ -2,7 +2,7 @@ import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
-import type { N8nRetiredOperation } from './types.js';
+import type { N8nPinnedDefault, N8nRetiredOperation } from './types.js';
 
 // Node versioning for operations a product stops exposing.
 //
@@ -19,6 +19,11 @@ import type { N8nRetiredOperation } from './types.js';
 // snapshot-retired-operations.ts from the last source tree that had the operation.
 //
 // An entry is permanent. Removing one is the very break it exists to prevent.
+//
+// The same file keeps the other thing an old node version must not lose: which option
+// its dropdowns preselect (`defaults`, see N8nPinnedDefault). n8n does not store a
+// parameter left at its default, so that choice lives in the package, not in the
+// workflow, and changing it changes what saved nodes run.
 
 export const RETIRED_OPERATIONS_DIR = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -104,11 +109,23 @@ const retiredOperationSchema = z
   })
   .strict();
 
+const pinnedDefaultSchema = z
+  .object({
+    dropdown: z.enum(['resource', 'operation']),
+    resource: z.string().min(1).optional(),
+    lastVersion: z.number().int().min(1).optional(),
+    value: z.string().min(1),
+    replaces: z.string().min(1).optional(),
+    reason: z.string().min(1),
+  })
+  .strict();
+
 const registrySchema = z
   .object({
     schema_version: z.literal(1),
     mcp_name: z.string().min(1),
     retired: z.array(retiredOperationSchema),
+    defaults: z.array(pinnedDefaultSchema).optional(),
   })
   .strict();
 
@@ -123,8 +140,7 @@ export function retiredOperationsPath(mcpName: string, dir: string = RETIRED_OPE
   return path.join(dir, `${mcpName}.json`);
 }
 
-/** Shape + consistency check of a registry document. Throws RetiredOperationsError. */
-export function parseRetiredOperations(raw: unknown, mcpName: string, source: string): N8nRetiredOperation[] {
+function parseRegistry(raw: unknown, mcpName: string, source: string): z.infer<typeof registrySchema> {
   const parsed = registrySchema.safeParse(raw);
   if (!parsed.success) {
     const detail = parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ');
@@ -135,7 +151,12 @@ export function parseRetiredOperations(raw: unknown, mcpName: string, source: st
       `${source} declares mcp_name '${parsed.data.mcp_name}' but was loaded for '${mcpName}'.`,
     );
   }
-  const retired = parsed.data.retired as N8nRetiredOperation[];
+  return parsed.data;
+}
+
+/** Shape + consistency check of a registry document. Throws RetiredOperationsError. */
+export function parseRetiredOperations(raw: unknown, mcpName: string, source: string): N8nRetiredOperation[] {
+  const retired = parseRegistry(raw, mcpName, source).retired as N8nRetiredOperation[];
   const seen = new Set<string>();
   for (const entry of retired) {
     const name = entry.operation.name;
@@ -154,26 +175,76 @@ export function parseRetiredOperations(raw: unknown, mcpName: string, source: st
   return retired;
 }
 
-/** The registry for one product. An absent file means nothing was ever retired. */
-export async function loadRetiredOperations(
-  mcpName: string,
-  dir: string = RETIRED_OPERATIONS_DIR,
-): Promise<N8nRetiredOperation[]> {
+/**
+ * The `defaults` of a registry document. Checks what the document alone can tell: the
+ * shape, and that no dropdown is pinned twice for the same version. Whether the pinned
+ * option exists on the node is checked where the node is known (version-view.ts).
+ */
+export function parsePinnedDefaults(raw: unknown, mcpName: string, source: string): N8nPinnedDefault[] {
+  const pins = (parseRegistry(raw, mcpName, source).defaults ?? []) as N8nPinnedDefault[];
+  const seen = new Set<string>();
+  for (const pin of pins) {
+    if (pin.dropdown === 'resource' && pin.resource !== undefined) {
+      throw new RetiredOperationsError(
+        `${source}: a default for the Resource dropdown cannot name a resource ('${pin.resource}') — its value is the resource.`,
+      );
+    }
+    if (pin.replaces === pin.value) {
+      throw new RetiredOperationsError(
+        `${source}: the ${describeDropdown(pin)} is pinned to '${pin.value}' and says it replaces '${pin.replaces}' — the same value.`,
+      );
+    }
+    const key = `${pin.dropdown}|${pin.resource ?? ''}|${pin.lastVersion ?? 'open'}`;
+    if (seen.has(key)) {
+      throw new RetiredOperationsError(
+        `${source} pins the ${describeDropdown(pin)} twice ` +
+          (pin.lastVersion === undefined ? 'with no last version.' : `for node versions up to ${pin.lastVersion}.`),
+      );
+    }
+    seen.add(key);
+  }
+  return pins;
+}
+
+/** "Resource dropdown" / "Operation dropdown of resource 'evidence'" / "Operation dropdown". */
+export function describeDropdown(d: { dropdown: 'resource' | 'operation'; resource?: string }): string {
+  if (d.dropdown === 'resource') return 'Resource dropdown';
+  return d.resource ? `Operation dropdown of resource '${d.resource}'` : 'Operation dropdown';
+}
+
+/** The registry document of one product, or null when it has no file. */
+async function readRegistryFile(mcpName: string, dir: string): Promise<{ raw: unknown; filePath: string } | null> {
   const filePath = retiredOperationsPath(mcpName, dir);
   let text: string;
   try {
     text = await fs.readFile(filePath, 'utf8');
   } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return [];
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return null;
     throw err;
   }
-  let raw: unknown;
   try {
-    raw = JSON.parse(text);
+    return { raw: JSON.parse(text) as unknown, filePath };
   } catch (err) {
     throw new RetiredOperationsError(`${filePath} is not valid JSON: ${(err as Error).message}`);
   }
-  return parseRetiredOperations(raw, mcpName, filePath);
+}
+
+/** The registry for one product. An absent file means nothing was ever retired. */
+export async function loadRetiredOperations(
+  mcpName: string,
+  dir: string = RETIRED_OPERATIONS_DIR,
+): Promise<N8nRetiredOperation[]> {
+  const file = await readRegistryFile(mcpName, dir);
+  return file ? parseRetiredOperations(file.raw, mcpName, file.filePath) : [];
+}
+
+/** The pinned dropdown defaults of one product. An absent file, or no `defaults`, means none. */
+export async function loadPinnedDefaults(
+  mcpName: string,
+  dir: string = RETIRED_OPERATIONS_DIR,
+): Promise<N8nPinnedDefault[]> {
+  const file = await readRegistryFile(mcpName, dir);
+  return file ? parsePinnedDefaults(file.raw, mcpName, file.filePath) : [];
 }
 
 /**
@@ -188,23 +259,66 @@ export function nodeVersions(retired: readonly N8nRetiredOperation[] | undefined
 
 // --- Guard: a release may not drop what the last released node offered ---------------
 
-/** What a released `<Class>.node.ts` offers: its operation values and node versions. */
-export interface ReleasedNodeFacts {
-  operations: string[];
-  versions: number[];
+/** The option one Resource or Operation dropdown of a node preselects. */
+export interface DropdownDefault {
+  dropdown: 'resource' | 'operation';
+  /** Resource an Operation dropdown belongs to. Absent on the Resource dropdown and on a flat node. */
+  resource?: string;
+  /** Node versions the dropdown is shown on. Absent: every version the node declares. */
+  versions?: number[];
+  value: string;
 }
 
 /**
- * Reads the operations and versions out of a generated node source. Returns null when
- * the text is not a node this adapter generated (no OPERATION_META table, no version).
+ * What a released `<Class>.node.ts` offers: its operation values, its node versions
+ * and what each of its dropdowns preselects.
+ */
+export interface ReleasedNodeFacts {
+  operations: string[];
+  versions: number[];
+  defaults: DropdownDefault[];
+}
+
+// The three lines every Resource and Operation dropdown of node.ts.hbs opens with.
+const DROPDOWN_HEAD = /^ {8}displayName: '(?:Resource|Operation)',\n {8}name: '(resource|operation)',\n {8}type: 'options',\n/gm;
+const OPTIONS_LINE = '        options: [\n';
+
+/** The dropdowns of a generated node source, or null when one of them cannot be read. */
+function readDropdownDefaults(source: string): DropdownDefault[] | null {
+  const defaults: DropdownDefault[] = [];
+  for (const head of source.matchAll(DROPDOWN_HEAD)) {
+    const rest = source.slice(head.index + head[0].length);
+    // Up to `options: [` come the dropdown's own displayOptions; its default is the
+    // first `default:` at the dropdown's indentation (option entries sit deeper).
+    const optionsAt = rest.startsWith(OPTIONS_LINE) ? 0 : rest.indexOf(`\n${OPTIONS_LINE}`);
+    const own = /^ {8}default: '([^']*)',$/m.exec(rest);
+    if (optionsAt === -1 || !own || own.index < optionsAt) return null;
+    const scope = rest.slice(0, optionsAt);
+    const versions = /'@version': \[([\d, ]+)\]/.exec(scope);
+    const resource = /resource: \['([^']+)'\]/.exec(scope);
+    defaults.push({
+      dropdown: head[1] as 'resource' | 'operation',
+      ...(resource ? { resource: resource[1]! } : {}),
+      ...(versions ? { versions: versions[1]!.split(',').map((v) => Number(v.trim())) } : {}),
+      value: own[1]!,
+    });
+  }
+  return defaults.length === 0 ? null : defaults;
+}
+
+/**
+ * Reads the operations, versions and dropdown defaults out of a generated node source.
+ * Returns null when the text is not a node this adapter generated (no OPERATION_META
+ * table, no version, no readable dropdown).
  */
 export function readReleasedNodeFacts(source: string): ReleasedNodeFacts | null {
   const table = /const OPERATION_META:[^=]*= \{\n([\s\S]*?)\n\};/.exec(source);
   const version = /^ {4}version: (\[[\d, ]+\]|\d+),/m.exec(source);
-  if (!table || !version) return null;
+  const defaults = readDropdownDefaults(source);
+  if (!table || !version || !defaults) return null;
   const operations = [...table[1]!.matchAll(/^ {2}'([a-z][a-z0-9_]*)': \{ method/gm)].map((m) => m[1]!);
   const versions = (JSON.parse(version[1]!.startsWith('[') ? version[1]! : `[${version[1]!}]`) as number[]).slice();
-  return { operations, versions };
+  return { operations, versions, defaults };
 }
 
 /**
@@ -213,7 +327,7 @@ export function readReleasedNodeFacts(source: string): ReleasedNodeFacts | null 
  * declares. Both lists empty means every saved workflow keeps what it had.
  */
 export function droppedFromReleasedNode(
-  released: ReleasedNodeFacts,
+  released: Pick<ReleasedNodeFacts, 'operations' | 'versions'>,
   next: { operations: readonly string[]; retired: readonly N8nRetiredOperation[] | undefined },
 ): { operations: string[]; versions: number[] } {
   const offered = new Set([...next.operations, ...(next.retired ?? []).map((r) => r.operation.name)]);
@@ -222,4 +336,54 @@ export function droppedFromReleasedNode(
     operations: released.operations.filter((name) => !offered.has(name)),
     versions: released.versions.filter((v) => !declared.has(v)),
   };
+}
+
+// --- Guard: a release may not change what a released node version preselects ---------
+
+/** One dropdown of the node about to be released, on the versions it is shown on. */
+export interface NextDropdownDefault extends DropdownDefault {
+  versions: number[];
+  /** The value comes from the registry's `defaults`, not from the option order. */
+  pinned: boolean;
+  /** The released value its pin declares it takes the place of, if any. */
+  replaces?: string;
+}
+
+export interface MovedDefault {
+  dropdown: 'resource' | 'operation';
+  resource?: string;
+  version: number;
+  released: string;
+  next: string;
+}
+
+/**
+ * Dropdowns that would preselect another option, on a node version already released,
+ * than the released node does. The one change that is not reported is the one the
+ * registry spells out: a pin whose `replaces` is exactly the released value. Editing a
+ * pin is not enough — the next build would find the released default moved and no
+ * `replaces` naming it. A dropdown the new node no longer has on that version is not
+ * reported here either — its operations are, by droppedFromReleasedNode.
+ */
+export function movedDefaults(
+  released: Pick<ReleasedNodeFacts, 'versions' | 'defaults'>,
+  next: readonly NextDropdownDefault[],
+): MovedDefault[] {
+  const moved: MovedDefault[] = [];
+  for (const was of released.defaults) {
+    for (const version of was.versions ?? released.versions) {
+      const now = next.find(
+        (d) => d.dropdown === was.dropdown && d.resource === was.resource && d.versions.includes(version),
+      );
+      if (!now || now.value === was.value || now.replaces === was.value) continue;
+      moved.push({
+        dropdown: was.dropdown,
+        ...(was.resource ? { resource: was.resource } : {}),
+        version,
+        released: was.value,
+        next: now.value,
+      });
+    }
+  }
+  return moved;
 }

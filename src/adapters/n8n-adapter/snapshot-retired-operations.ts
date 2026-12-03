@@ -4,6 +4,7 @@ import process from 'node:process';
 import { fileURLToPath } from 'node:url';
 import { buildN8nNodeSpec } from './build-node-spec.js';
 import {
+  loadPinnedDefaults,
   loadRetiredOperations,
   parseRetiredOperations,
   retiredOperationsPath,
@@ -85,12 +86,14 @@ async function main(): Promise<number> {
   }
   // `retiredOperations: []` — the old tree still exposes what we are about to record,
   // and the registry would (rightly) refuse an operation that is both live and retired.
+  // `pinnedDefaults: []` — they were written for today's node, not for the old tree.
   const { spec } = await buildN8nNodeSpec({
     repoRoot: process.cwd(),
     packageDir: path.resolve(oldPackageDir),
     mcpName,
     version: retiredIn,
     retiredOperations: [],
+    pinnedDefaults: [],
   });
   const fresh = names.map((name) => snapshotRetiredOperation(spec, name, lastVersion, retiredIn));
   const existing = await loadRetiredOperations(mcpName);
@@ -99,7 +102,9 @@ async function main(): Promise<number> {
     a.operation.name.localeCompare(b.operation.name, 'en'),
   );
   const filePath = retiredOperationsPath(mcpName);
-  const doc = { schema_version: 1, mcp_name: mcpName, retired };
+  // The file also holds the pinned dropdown defaults: rewrite it with them.
+  const defaults = await loadPinnedDefaults(mcpName);
+  const doc = { schema_version: 1, mcp_name: mcpName, retired, ...(defaults.length > 0 ? { defaults } : {}) };
   // Round-trip through the loader's own check before anything is written.
   parseRetiredOperations(JSON.parse(JSON.stringify(doc)), mcpName, filePath);
   await fs.mkdir(RETIRED_OPERATIONS_DIR, { recursive: true });
