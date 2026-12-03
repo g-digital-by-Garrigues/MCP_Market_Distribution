@@ -246,3 +246,20 @@ export async function checkTargetVersion(
     error: { message: `check-target-version exited the retry loop unexpectedly`, lastStderr },
   };
 }
+
+/**
+ * True when `npm publish` refused because that exact version is already on the registry
+ * ("You cannot publish over the previously published versions: 2.1.1.").
+ *
+ * npm says this on `--dry-run` too. A rehearsal of a version that is already out — what
+ * the regression sweep does for every product between releases — is therefore refused
+ * by npm for the one reason that makes the rehearsal's answer "nothing to publish".
+ */
+export function npmRefusedAsAlreadyPublished(stderr: string, version: string): boolean {
+  const refused = /cannot publish over the previously published versions?: ([^\n]+)/i.exec(stderr);
+  if (!refused) return false;
+  return refused[1]!
+    .split(/[\s,]+/)
+    .map((v) => v.replace(/\.$/, ''))
+    .includes(version);
+}
