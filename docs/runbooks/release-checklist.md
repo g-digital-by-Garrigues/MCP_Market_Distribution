@@ -228,7 +228,7 @@ pnpm tsx src/adapters/n8n-adapter/sync-n8n-mirror.ts <mcp> <checkout of the mirr
 git checkout main && git pull && git tag v<version> && git push origin v<version>
 ```
 
-Before tagging the mirror, confirm on npmjs.com that the mirror repo + `publish.yml` is a trusted publisher of `@g-digital/n8n-nodes-<name>` (it expires two days after being added if unused). If the mirror's run stops at "Verify the node's repository holds exactly what is about to be published", the mirror was synced from something other than the released commit: sync again and move the tag. `docs/n8n-adapter-contract.md` → "The node's own repository".
+The first time a product gets a mirror, the mirror repository must be added to the org secrets `DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN` (they are shared with a list of repositories, not with all of them), and a dry-run dispatched from the mirror must come back green before any real tag. Before tagging the mirror, confirm on npmjs.com that the mirror repo + `publish.yml` is a trusted publisher of `@g-digital/n8n-nodes-<name>` (it expires two days after being added if unused). If the mirror's run stops at "Verify the node's repository holds exactly what is about to be published", the mirror was synced from something other than the released commit: sync again and move the tag. `docs/n8n-adapter-contract.md` → "The node's own repository".
 
 ## Writing the release note
 
