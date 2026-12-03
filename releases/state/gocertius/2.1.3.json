@@ -84,6 +84,22 @@
       "target_url": "https://github.com/chatmcp/mcpso/issues/8765",
       "version_published": "2.1.3"
     },
+    "n8n": {
+      "attempts": [
+        {
+          "at": "2026-12-03T17:00:09.370Z",
+          "attempt": 1,
+          "duration_ms": 38479,
+          "pipeline_run_id": "47155640335-1",
+          "status": "succeeded",
+          "target_url": "https://www.npmjs.com/package/@g-digital/n8n-nodes-gocertius/v/2.1.3"
+        }
+      ],
+      "last_attempt_at": "2026-12-03T17:00:09.370Z",
+      "status": "succeeded",
+      "target_url": "https://www.npmjs.com/package/@g-digital/n8n-nodes-gocertius/v/2.1.3",
+      "version_published": "2.1.3"
+    },
     "npm": {
       "attempts": [
         {
@@ -118,6 +134,6 @@
       "version_published": null
     }
   },
-  "updated_at": "2026-12-03T16:50:41.616Z",
+  "updated_at": "2026-12-03T17:00:09.370Z",
   "version": "2.1.3"
 }
