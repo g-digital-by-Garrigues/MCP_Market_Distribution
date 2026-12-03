@@ -246,6 +246,12 @@ describe('the tree of a node with its own repository', () => {
     expect(pkg.devDependencies['@n8n/node-cli']).toBeDefined();
     expect(pkg.devDependencies.tsup).toBeUndefined();
     expect(pkg.devDependencies.copyfiles).toBeUndefined();
+    // n8n-workflow is a peer only, as in the starter. Pinned as a devDependency at
+    // ^1.79 it resolved to 1.x beside the 3.x that n8n's CLI brings, and 1.x drags in
+    // an isolated-vm with no build for Node 26: `npm ci` failed in the mirror's first
+    // CI run (2026-12-03), where `lts/*` had become Node 26.
+    expect(pkg.devDependencies['n8n-workflow']).toBeUndefined();
+    expect(pkg.peerDependencies['n8n-workflow']).toBe('*');
     // tsup.config.ts is what n8n's lint reads as two hardcoded secrets.
     expect(files).not.toContain('tsup.config.ts');
     // The codex file is not a TypeScript input: tsc only emits it when it is listed.
