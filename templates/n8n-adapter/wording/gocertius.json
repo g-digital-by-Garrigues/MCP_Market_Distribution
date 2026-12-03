@@ -13,7 +13,7 @@
     "session_login": {
       "find": "Forces this MCP server to re-authenticate",
       "whole": true,
-      "replace": "Not needed in n8n: the node signs in on its own with the credential's User Key every time it runs."
+      "replace": "Signs in with the credential's User Key and returns your user ID and when the session expires. Every operation already signs in on its own: use this one only to read those two values."
     }
   }
 }

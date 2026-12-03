@@ -21,6 +21,35 @@ import type { N8nNodeSpec, N8nOperationSpec, N8nPinnedDefault } from './types.js
 // With no retired operation and no pinned default this returns the node as it has
 // always been rendered: `version: 1`, one dropdown per resource, no '@version' anywhere.
 
+/**
+ * Where a user-key node signs in. node.ts.hbs posts the credential's User Key there
+ * at the start of every run and uses the answer as the Bearer of every other call.
+ */
+export const USER_KEY_SIGN_IN = { method: 'POST', path: '/user-keys/session' } as const;
+
+/**
+ * An operation whose endpoint is the node's own sign-in endpoint.
+ *
+ * It cannot be sent as the REST call its annotation describes: the operation takes no
+ * parameters, so the request would carry no key, and the API answers 401 — which is
+ * what "Login Session" did from n8n from the release that added it (2.0.0) until
+ * 2026-12. The sign-in it names has already happened when the node reaches it, so the
+ * node answers with that session instead (node.ts.hbs, `meta.signIn`).
+ *
+ * Recognised by its endpoint, not by its name, and among retired operations too: a
+ * node version that still offers one must keep answering the same way.
+ */
+export function isSignInOperation(
+  authStyle: N8nNodeSpec['authStyle'],
+  op: Pick<N8nOperationSpec, 'httpMethod' | 'httpUrlTemplate'>,
+): boolean {
+  return (
+    authStyle === 'user-key' &&
+    op.httpMethod === USER_KEY_SIGN_IN.method &&
+    op.httpUrlTemplate === USER_KEY_SIGN_IN.path
+  );
+}
+
 export interface NodeVersionView {
   /** The literal after `version:` — `1`, or `[1, 2]`. */
   versionLiteral: string;
@@ -61,9 +90,15 @@ export interface NodeVersionView {
   /**
    * Live operations followed by retired ones: what the field definitions and the
    * per-operation tables iterate. `versionShow` is '' for a live operation and
-   * `'@version': [1], ` for a retired one.
+   * `'@version': [1], ` for a retired one. `signInSuffix` is `, signIn: true` for an
+   * operation that is the node's own sign-in (isSignInOperation) and '' otherwise.
    */
-  fieldOperations: Array<N8nOperationSpec & { versionShow: string }>;
+  fieldOperations: Array<N8nOperationSpec & { versionShow: string; signInSuffix: string }>;
+  /**
+   * Some operation is the node's own sign-in. The template emits what answers it only
+   * then, so a node without one is rendered exactly as before.
+   */
+  hasSignInOperation: boolean;
 }
 
 /** The part of a spec that decides what each node version offers. */
@@ -225,13 +260,17 @@ export function buildNodeVersionView(spec: N8nNodeSpec): NodeVersionView {
   const versions = nodeVersions(retired);
   const latest = versions[versions.length - 1]!;
 
+  const signInSuffix = (op: N8nOperationSpec): string =>
+    isSignInOperation(spec.authStyle, op) ? ', signIn: true' : '';
   const fieldOperations = [
-    ...spec.operations.map((op) => ({ ...op, versionShow: '' })),
+    ...spec.operations.map((op) => ({ ...op, versionShow: '', signInSuffix: signInSuffix(op) })),
     ...retired.map((r) => ({
       ...r.operation,
       versionShow: `${versionCondition(versions.filter((v) => v <= r.lastVersion))}, `,
+      signInSuffix: signInSuffix(r.operation),
     })),
   ];
+  const hasSignInOperation = fieldOperations.some((op) => op.signInSuffix !== '');
 
   const resourceHead = (resource: string, scope: string): string =>
     `        noDataExpression: true,\n        displayOptions: { show: { ${scope}resource: ['${resource}'] } },\n`;
@@ -270,6 +309,7 @@ export function buildNodeVersionView(spec: N8nNodeSpec): NodeVersionView {
             },
           ],
       fieldOperations,
+      hasSignInOperation,
     };
   }
 
@@ -286,6 +326,7 @@ export function buildNodeVersionView(spec: N8nNodeSpec): NodeVersionView {
     resourceDropdowns: [],
     operationDropdowns: [],
     fieldOperations,
+    hasSignInOperation,
   };
 
   if (!spec.resources) {
