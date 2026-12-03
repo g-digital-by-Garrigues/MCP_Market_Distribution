@@ -281,6 +281,55 @@ export class {{className}} implements INodeType {
             { itemIndex: i },
           );
         }
+{{#if hasSignInOperation}}
+        if (meta.signIn) {
+          // This operation's endpoint is the one the node signs in at. Sent as the
+          // REST call below it would carry no key — the operation takes no
+          // parameters — and the API answers 401. The sign-in it names has already
+          // happened: the Bearer was obtained there, with the credential's User Key,
+          // when this run started. So it answers with that session: who signed in and
+          // until when. Never the token.
+          //
+          // Looking up the user never throws: it must not fail a sign-in that
+          // succeeded, so what went wrong is reported next to the session instead.
+          const readUser = async (): Promise<{ status: number; id?: string; error?: string }> => {
+            try {
+              const res = await fetch(`${baseUrl}/profile`, {
+                headers: { Authorization: `Bearer ${bearer}` },
+              });
+              if (!res.ok) return { status: res.status, error: `GET /profile returned HTTP ${res.status}` };
+              const profile = await res.json() as { id?: unknown };
+              return typeof profile.id === 'string' && profile.id !== ''
+                ? { status: res.status, id: profile.id }
+                : { status: res.status, error: 'GET /profile returned no id' };
+            } catch (error) {
+              return { status: 0, error: error instanceof Error ? error.message : String(error) };
+            }
+          };
+          let user = await readUser();
+          // Same replay as every other call: an item reached late in a long run can
+          // find the session expired. A sign-in refused here fails the operation.
+          if (user.status === 401) {
+            bearer = await obtainBearer();
+            user = await readUser();
+          }
+          const expiresAt = sessionExpiry(bearer);
+          out.push({
+            json: {
+              authenticated: true,
+              flow: 'user-key',
+              message: user.error
+                ? 'Session is active, but the user could not be identified.'
+                : 'Session is active.',
+              ...(user.id ? { userId: user.id } : {}),
+              ...(user.error ? { identityError: user.error } : {}),
+              ...(expiresAt ? { expiresAt } : {}),
+            },
+            pairedItem: { item: i },
+          });
+          continue;
+        }
+{{/if}}
 
         // Replace URL path params {paramName} from input; remaining args → body/query.
         // Story 13.3 (FR53): for multi-manager products, insert the per-operation
@@ -627,10 +676,40 @@ const AUTO_ID_ROLE_FIELD: Record<string, { param: string; byValue: Record<string
 
 // HTTP metadata per operation — method + URL template.
 // 'stub: true' means the tool has no REST annotation and requires self-hosted n8n.
+{{#if hasSignInOperation}}
+// 'signIn: true' means the endpoint is the one the node signs in at: the operation is
+// answered with the session the node already holds, not sent as a REST call.
+const OPERATION_META: Record<string, { method: string; urlTemplate: string; stub?: true; signIn?: true }> = {
+{{else}}
 const OPERATION_META: Record<string, { method: string; urlTemplate: string; stub?: true }> = {
-{{#each fieldOperations}}  '{{this.name}}': { method: '{{this.httpMethod}}', urlTemplate: {{json this.httpUrlTemplate}}{{safe this.stubSuffix}} },
+{{/if}}
+{{#each fieldOperations}}  '{{this.name}}': { method: '{{this.httpMethod}}', urlTemplate: {{json this.httpUrlTemplate}}{{safe this.stubSuffix}}{{safe this.signInSuffix}} },
 {{/each}}
 };
+{{#if hasSignInOperation}}
+
+// When the session a sign-in opened ends, read from the `exp` the token carries — the
+// only thing read from it. Undefined when it carries none it can report (absent, not
+// a number, already past, or not in seconds): a date is not made up.
+//
+// How long a session lasts is set per deployment and nothing bounds it: one day on
+// one, 180 on another (seen 2026-12). So the only ceiling is the one that tells
+// seconds from milliseconds — ten years ahead is not a session.
+function sessionExpiry(jwt: string): string | undefined {
+  const payload = jwt.split('.')[1];
+  if (!payload) return undefined;
+  try {
+    const { exp } = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8')) as { exp?: unknown };
+    if (typeof exp !== 'number' || !Number.isFinite(exp)) return undefined;
+    const expiresAt = exp * 1000;
+    const now = Date.now();
+    if (expiresAt <= now || expiresAt > now + 10 * 365 * 24 * 3600_000) return undefined;
+    return new Date(expiresAt).toISOString();
+  } catch {
+    return undefined;
+  }
+}
+{{/if}}
 
 // Per-operation input property names for argument gathering.
 const OPERATION_PROPERTY_NAMES: Record<string, readonly string[]> = {

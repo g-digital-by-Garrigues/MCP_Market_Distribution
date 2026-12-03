@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import type { ErrorReport } from '../schemas/error-report.schema.js';
 import type { N8nNodeSpec } from '../adapters/n8n-adapter/types.js';
 import { describeDropdown, nodeVersions, readReleasedNodeFacts } from '../adapters/n8n-adapter/retired-operations.js';
-import { buildNodeVersionView, dropdownDefaults } from '../adapters/n8n-adapter/version-view.js';
+import { buildNodeVersionView, dropdownDefaults, isSignInOperation } from '../adapters/n8n-adapter/version-view.js';
 import { SOURCE_FILE_PATTERNS_FALLBACK } from '../adapters/n8n-adapter/scanner-source-file-patterns.js';
 
 // Story 5.2: Track B — Layer 1 (structural lint).
@@ -354,6 +354,25 @@ async function checkNodeClass(opts: RunTrackBLayer1Options): Promise<TrackBLayer
         break;
       }
     }
+  }
+
+  // An operation whose endpoint is the node's own sign-in must be answered with the
+  // session the node already holds. Sent as the REST call its row describes it carries
+  // no key and the API answers 401 — what "Login Session" did from the release that
+  // added it until 2026-12, with every check here green.
+  const signIns = [...spec.operations, ...(spec.retiredOperations ?? []).map((r) => r.operation)].filter((op) =>
+    isSignInOperation(spec.authStyle, op),
+  );
+  for (const op of signIns) {
+    const row = `  '${op.name}': { method: '${op.httpMethod}', urlTemplate: ${JSON.stringify(op.httpUrlTemplate)}, signIn: true }`;
+    if (!src.includes(row)) {
+      issues.push(
+        `Operation '${op.name}' is the node's own sign-in (${op.httpMethod} ${op.httpUrlTemplate}) and is not marked signIn in OPERATION_META — it would be sent without the key and answer 401`,
+      );
+    }
+  }
+  if (signIns.length > 0 && !src.includes('\n        if (meta.signIn) {\n')) {
+    issues.push('execute() does not answer the sign-in operation (no `if (meta.signIn)` branch) — it would be sent as a REST call');
   }
 
   // What each dropdown preselects is part of what a saved node runs (n8n does not store

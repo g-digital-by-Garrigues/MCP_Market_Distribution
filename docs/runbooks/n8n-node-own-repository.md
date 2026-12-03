@@ -28,7 +28,6 @@ n8n picks up a new npm version by itself: there is nothing to submit or announce
 | Create the mirror repository, or tell you to | Step 2 |
 | Add the mirror to the org secrets `DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN` | Step 2 |
 | Add the npm trusted publisher (it expires after 2 days unused) | Step 6 |
-| What to do with `session_login` (see "Open") | Before step 3 |
 
 ## Steps, per product
 
@@ -174,7 +173,7 @@ n8n's CLI. Texts that mention MCP and need a `wording` entry or a rewrite:
 |---|---|
 | node description | "MCP server for EAD Enterprise Suite - signatures, evidence, notifications, dossiers via AI agents." — about the server throughout: `whole` |
 | `evidence_delete` | "Irreversible from the MCP." — GoCertius: "Irreversible from this connector." |
-| `session_login` | the whole text — GoCertius: "Not needed in n8n: …" |
+| `session_login` | the whole text, about the server and its `MCP_AUTH_USER_KEY` — reuse GoCertius's entry word for word: it says what the node does (see "Closed") |
 | release note, n8n span | the large-evidence row ("use the EAD Enterprise Suite MCP server locally, or the web app") and the two credential rows naming `MCP_API_BASE_URL` / `MCP_AUTH_USER_KEY` |
 
 **EAD Factory** (59 operations + 1 kept on version 1, 3 resources, OAuth2 credential, no AI-agent guide)
@@ -189,25 +188,30 @@ n8n's CLI. Texts that mention MCP and need a `wording` entry or a rewrite:
 EAD Factory's node description comes from `n8n_connector_description` and is clean. Its
 credential `documentationUrl` (the lead form n8n refused) becomes the mirror's README by
 construction. Several of its texts describe what "the server" can do; in the node, check
-what the operation really does before rewording — `session_login` on GoCertius turned out
-not to work at all from n8n.
+what the operation really does before rewording — run it. `session_login` on GoCertius
+had not worked from n8n since it was added, and it was the rewording that found it.
 
 ## Open — raise with Hugo, do not decide
 
-- **`session_login`** fails from the node on both GoCertius and the Suite ("Authorization
-  failed - please check your credentials", with a credential that works — checked live on
-  2026-12-03 with GoCertius 2.1.3 and Suite 2.1.1). It has since 2.0.0: the node posts to
-  `/user-keys/session` without the key, and signs in by itself on every run anyway.
-  Nothing depends on it. Hugo has not decided between leaving it with the "Not needed in
-  n8n" text, retiring it from new nodes, or making it do what the server's tool does
-  (sign in, report the user and the expiry). **Ask him before the Suite's bump**: the
-  Suite's node version 2 is not out yet, so retiring it there costs no extra version;
-  after 2.1.2 it would.
 - n8n's lint reports warnings that nobody has raised (`open-ended-node-fields`,
   `operation-name-repeats-resource`). They do not fail anything.
 
 ## Closed since this was written
 
+- **`session_login`** (2026-12-03; Hugo: "arregla login session"). It answered 401 from
+  the node on GoCertius and on the Suite since 2.0.0, with a credential that worked for
+  everything else: the node posted to its own sign-in endpoint a second time, without the
+  key. The node now answers it with the session it already holds — the user ID and when
+  the session expires, never the token — and the gate and a test that runs the rendered
+  node keep it that way (rule 7 of "What the gate enforces" in the contract). Nothing to
+  decide and nothing to retire. What is left for step 1:
+  - the Suite needs the same `wording` entry GoCertius has (`whole`, same text);
+  - **say it in the release note** of each product's next version (`N8N_UPGRADE` span):
+    "Login Session" works, and what it returns. It reaches users with the Suite's 2.1.2
+    and with GoCertius's next version — there is no release just for it;
+  - when you test it, use a credential that works for "Get Profile". The first live check
+    of the fix failed on a workflow whose credential had a key the API refuses — the same
+    401, from the sign-in itself, and nothing to do with the operation.
 - **Suite, Evidence default** (2026-12-03, #277). The Evidence resource preselected
   `large_evidence_upload_complete` in 2.0.0 and `large_evidence_upload_cancel` from 2.1.0,
   because the default was the first option alphabetically and n8n does not store a
