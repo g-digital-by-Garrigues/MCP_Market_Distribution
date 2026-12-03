@@ -7,17 +7,25 @@ import { BuildN8nNodeSpecError } from '../../../../src/adapters/n8n-adapter/buil
 import { generateN8nNode } from '../../../../src/adapters/n8n-adapter/generate-n8n-node.js';
 import {
   droppedFromReleasedNode,
+  loadPinnedDefaults,
   loadRetiredOperations,
+  movedDefaults,
   nodeVersions,
+  parsePinnedDefaults,
   parseRetiredOperations,
   readReleasedNodeFacts,
   RetiredOperationsError,
 } from '../../../../src/adapters/n8n-adapter/retired-operations.js';
 import { assertNothingDroppedFromReleasedNode } from '../../../../src/adapters/n8n-adapter/run-adapter-build.js';
-import { buildNodeVersionView } from '../../../../src/adapters/n8n-adapter/version-view.js';
+import {
+  buildNodeVersionView,
+  dropdownDefaults,
+  pinnedDefaultProblems,
+} from '../../../../src/adapters/n8n-adapter/version-view.js';
 import type {
   N8nNodeSpec,
   N8nOperationSpec,
+  N8nPinnedDefault,
   N8nRetiredOperation,
 } from '../../../../src/adapters/n8n-adapter/types.js';
 import { runTrackBLayer1 } from '../../../../src/gates/run-track-b-layer-1.js';
@@ -56,7 +64,20 @@ function retiredOp(
 }
 
 const CASE_FILE = { value: 'caseFile', displayName: 'Case File' };
+const EVIDENCE = { value: 'evidence', displayName: 'Evidence' };
 const ID_VERIFICATION = { value: 'idVerification', displayName: 'Identity Verification' };
+
+/** Case File keeps "Get Case File" preselected on node version 1, where the first option is "Create Case File". */
+function pin(over: Partial<N8nPinnedDefault> = {}): N8nPinnedDefault {
+  return {
+    dropdown: 'operation',
+    resource: 'caseFile',
+    lastVersion: 1,
+    value: 'case_file_get',
+    reason: 'Released as the default in 2.0.0.',
+    ...over,
+  };
+}
 
 /** A resource-grouped node: Case File (create, get) and Evidence (get). */
 function groupedSpec(retired?: N8nRetiredOperation[]): N8nNodeSpec {
@@ -412,6 +433,12 @@ describe('a release may not drop what the released node offered', () => {
     expect(readReleasedNodeFacts(source)).toEqual({
       operations: ['case_file_create', 'case_file_get', 'evidence_get', 'case_file_delete'],
       versions: [1, 2],
+      defaults: [
+        { dropdown: 'resource', value: 'caseFile' },
+        { dropdown: 'operation', resource: 'caseFile', versions: [1], value: 'case_file_create' },
+        { dropdown: 'operation', resource: 'caseFile', versions: [2], value: 'case_file_create' },
+        { dropdown: 'operation', resource: 'evidence', value: 'evidence_get' },
+      ],
     });
     expect(readReleasedNodeFacts('export const nothing = 1;')).toBeNull();
   });
@@ -461,5 +488,375 @@ describe('a release may not drop what the released node offered', () => {
     await expect(assertNothingDroppedFromReleasedNode(packageDir, 'test', groupedSpec())).rejects.toThrow(
       /Could not read the operations and versions/,
     );
+  });
+});
+
+// n8n does not store a parameter left at its default: a node saved with the preselected
+// operation has no `operation` in its workflow and runs whatever the installed package
+// preselects. The default used to be "the first option", so an operation that sorted
+// first changed what those nodes do — EAD Enterprise Suite, Evidence resource: "Complete
+// Large Evidence Upload" in 2.0.0, "Cancel Large Evidence Upload" from 2.1.0, same fields.
+describe('what a dropdown preselects', () => {
+  const defaultsOf = (spec: N8nNodeSpec) =>
+    dropdownDefaults(buildNodeVersionView(spec)).map((d) => [d.resource ?? d.dropdown, d.versions, d.value, d.pinned]);
+
+  it('is the first option when nothing is pinned, as it has always been', () => {
+    expect(defaultsOf(groupedSpec())).toEqual([
+      ['resource', [1], 'caseFile', false],
+      ['caseFile', [1], 'case_file_create', false],
+      ['evidence', [1], 'evidence_get', false],
+    ]);
+  });
+
+  it('keeps the pinned option on the versions the pin covers and leaves later ones free', () => {
+    const spec = {
+      ...groupedSpec([retiredOp('case_file_delete', 'Delete Case File', CASE_FILE)]),
+      pinnedDefaults: [pin()],
+    };
+    expect(defaultsOf(spec).filter(([where]) => where === 'caseFile')).toEqual([
+      ['caseFile', [1], 'case_file_get', true],
+      ['caseFile', [2], 'case_file_create', false],
+    ]);
+  });
+
+  it('splits a dropdown whose list is the same on two versions when its default is not', () => {
+    // The retirement is in Evidence; Case File offers the same two operations on both versions.
+    const retired = [retiredOp('evidence_delete', 'Delete Evidence', EVIDENCE)];
+    expect(defaultsOf(groupedSpec(retired)).filter(([where]) => where === 'caseFile')).toEqual([
+      ['caseFile', [1, 2], 'case_file_create', false],
+    ]);
+    const view = buildNodeVersionView({ ...groupedSpec(retired), pinnedDefaults: [pin()] });
+    const caseFile = view.operationDropdowns.filter((d) => d.resource === 'caseFile');
+    expect(caseFile.map((d) => [d.headLines.match(/'@version': \[[\d, ]+\]/)?.[0], d.default])).toEqual([
+      ["'@version': [1]", 'case_file_get'],
+      ["'@version': [2]", 'case_file_create'],
+    ]);
+  });
+
+  it('applies to a node with a single version too, without scoping anything', () => {
+    const view = buildNodeVersionView({ ...groupedSpec(), pinnedDefaults: [pin()] });
+    expect(view.versionLiteral).toBe('1');
+    const caseFile = view.operationDropdowns.find((d) => d.resource === 'caseFile')!;
+    expect(caseFile.default).toBe('case_file_get');
+    expect(caseFile.headLines).not.toContain('@version');
+  });
+
+  it('pins the Resource dropdown, and the one Operation dropdown of a node without resources', () => {
+    expect(
+      defaultsOf({ ...groupedSpec(), pinnedDefaults: [{ dropdown: 'resource', lastVersion: 1, value: 'evidence', reason: 'r' }] })[0],
+    ).toEqual(['resource', [1], 'evidence', true]);
+    expect(
+      defaultsOf({ ...flatSpec(), pinnedDefaults: [{ dropdown: 'operation', lastVersion: 1, value: 'evidence_get', reason: 'r' }] }),
+    ).toEqual([['operation', [1], 'evidence_get', true]]);
+  });
+
+  it('a pin without a last version holds from the versions no nearer pin covers, and for good', () => {
+    const spec = {
+      ...groupedSpec([
+        retiredOp('case_file_delete', 'Delete Case File', CASE_FILE, 1),
+        retiredOp('case_file_archive', 'Archive Case File', CASE_FILE, 2),
+      ]),
+      pinnedDefaults: [pin({ lastVersion: 1, value: 'case_file_delete' }), pin({ lastVersion: undefined })],
+    };
+    expect(defaultsOf(spec).filter(([where]) => where === 'caseFile')).toEqual([
+      ['caseFile', [1], 'case_file_delete', true],
+      // Versions 2 and 3 offer different lists, so they stay two dropdowns — with the same choice.
+      ['caseFile', [2], 'case_file_get', true],
+      ['caseFile', [3], 'case_file_get', true],
+    ]);
+  });
+
+  it('uses the nearest pin when a dropdown has one per generation of versions', () => {
+    const spec = {
+      ...groupedSpec([
+        retiredOp('case_file_delete', 'Delete Case File', CASE_FILE, 1),
+        retiredOp('case_file_archive', 'Archive Case File', CASE_FILE, 2),
+      ]),
+      pinnedDefaults: [pin({ lastVersion: 1, value: 'case_file_delete' }), pin({ lastVersion: 2, value: 'case_file_get' })],
+    };
+    expect(defaultsOf(spec).filter(([where]) => where === 'caseFile')).toEqual([
+      ['caseFile', [1], 'case_file_delete', true],
+      ['caseFile', [2], 'case_file_get', true],
+      ['caseFile', [3], 'case_file_create', false],
+    ]);
+  });
+
+  describe('the registry', () => {
+    const doc = (defaults: unknown[]) => ({ schema_version: 1, mcp_name: 'test', retired: [], defaults });
+
+    it('reads the pins of a registry document', () => {
+      expect(parsePinnedDefaults(doc([pin()]), 'test', 'x.json')).toEqual([pin()]);
+      expect(parsePinnedDefaults({ schema_version: 1, mcp_name: 'test', retired: [] }, 'test', 'x.json')).toEqual([]);
+    });
+
+    it('refuses a pin without the reason it exists', () => {
+      const { reason: _reason, ...noReason } = pin();
+      expect(() => parsePinnedDefaults(doc([noReason]), 'test', 'x.json')).toThrow(RetiredOperationsError);
+    });
+
+    it('refuses the same dropdown pinned twice for the same versions', () => {
+      expect(() => parsePinnedDefaults(doc([pin(), pin({ value: 'case_file_create' })]), 'test', 'x.json')).toThrow(
+        /twice/,
+      );
+    });
+
+    it('refuses a second pin with no last version for the same dropdown', () => {
+      const open = pin({ lastVersion: undefined });
+      expect(() => parsePinnedDefaults(doc([open, { ...open, value: 'case_file_create' }]), 'test', 'x.json')).toThrow(
+        /twice with no last version/,
+      );
+    });
+
+    it('refuses a pin that claims to replace the value it sets', () => {
+      expect(() => parsePinnedDefaults(doc([pin({ replaces: 'case_file_get' })]), 'test', 'x.json')).toThrow(
+        /the same value/,
+      );
+    });
+
+    // Decided with Hugo on 2026-12-03. Saved nodes go back to what 2.0.0 preselected;
+    // a new node offers the ordinary evidence upload first, large uploads being the exception.
+    it('EAD Enterprise Suite: Evidence preselects what 2.0.0 did on version 1, and Create Evidence from version 2', async () => {
+      expect(
+        (await loadPinnedDefaults('ead-enterprise-suite')).map(({ reason: _reason, ...rest }) => rest),
+      ).toEqual([
+        {
+          dropdown: 'operation',
+          resource: 'evidence',
+          lastVersion: 1,
+          value: 'large_evidence_upload_complete',
+          replaces: 'large_evidence_upload_cancel',
+        },
+        { dropdown: 'operation', resource: 'evidence', value: 'evidence_create' },
+      ]);
+    });
+
+    it.each(['gocertius', 'ead-factory'])('%s pins nothing: its dropdowns never moved', async (mcp) => {
+      expect(await loadPinnedDefaults(mcp)).toEqual([]);
+    });
+
+    it('refuses a Resource-dropdown pin that names a resource', () => {
+      expect(() =>
+        parsePinnedDefaults(doc([pin({ dropdown: 'resource', value: 'caseFile' })]), 'test', 'x.json'),
+      ).toThrow(/cannot name a resource/);
+    });
+
+    it('returns nothing for a product without a registry file', async () => {
+      expect(await loadPinnedDefaults('no-such-product')).toEqual([]);
+    });
+  });
+
+  describe('a pin that does not fit the node is refused', () => {
+    const problems = (spec: N8nNodeSpec, pins: N8nPinnedDefault[]) =>
+      pinnedDefaultProblems({ ...spec, pinnedDefaults: pins }).join(' | ');
+
+    it('accepts a pin the node can honour', () => {
+      expect(problems(groupedSpec(), [pin()])).toBe('');
+    });
+
+    it('an option the dropdown does not offer on a version the pin covers', () => {
+      expect(problems(groupedSpec(), [pin({ value: 'case_file_delete' })])).toMatch(
+        /pinned to 'case_file_delete', which node version 1 does not offer/,
+      );
+      // …while the same pin is fine once version 1 keeps that operation.
+      expect(
+        problems(groupedSpec([retiredOp('case_file_delete', 'Delete Case File', CASE_FILE)]), [
+          pin({ value: 'case_file_delete' }),
+        ]),
+      ).toBe('');
+    });
+
+    it('a node version the node does not declare', () => {
+      expect(problems(groupedSpec(), [pin({ lastVersion: 2 })])).toMatch(/only declares up to 1/);
+    });
+
+    it('a pin without a last version is checked on the versions it ends up covering', () => {
+      const retired = [retiredOp('case_file_delete', 'Delete Case File', CASE_FILE)];
+      // Version 2 no longer offers Delete, and that is where the open pin applies.
+      expect(problems(groupedSpec(retired), [pin({ lastVersion: undefined, value: 'case_file_delete' })])).toMatch(
+        /which node version 2 does not offer/,
+      );
+      // With version 1 covered by its own pin, the open one only has to fit version 2.
+      expect(
+        problems(groupedSpec(retired), [pin({ value: 'case_file_delete' }), pin({ lastVersion: undefined })]),
+      ).toBe('');
+    });
+
+    it('a resource the node does not have', () => {
+      expect(problems(groupedSpec(), [pin({ resource: 'dossier' })])).toMatch(/no such resource/);
+    });
+
+    it('an Operation pin without its resource on a node grouped by resource', () => {
+      const { resource: _resource, ...noResource } = pin();
+      expect(problems(groupedSpec(), [noResource])).toMatch(/without naming its resource/);
+    });
+
+    it('a resource-level pin on a node that has no resources', () => {
+      expect(problems(flatSpec(), [pin()])).toMatch(/no resources/);
+    });
+  });
+
+  describe('rendered', () => {
+    let outputDir: string;
+    beforeEach(async () => {
+      outputDir = await fs.mkdtemp(path.join(os.tmpdir(), 'n8n-defaults-'));
+    });
+    afterEach(async () => {
+      await fs.rm(outputDir, { recursive: true, force: true });
+    });
+    const pinned = (): N8nNodeSpec => ({
+      ...groupedSpec([retiredOp('case_file_delete', 'Delete Case File', CASE_FILE)]),
+      pinnedDefaults: [pin()],
+    });
+    const nodePath = () => path.join(outputDir, 'nodes/Test/Test.node.ts');
+
+    it('writes the pinned option as the default of the versions it covers, and only those', async () => {
+      await generateN8nNode({ spec: pinned(), outputDir });
+      const facts = readReleasedNodeFacts(await fs.readFile(nodePath(), 'utf8'))!;
+      expect(facts.defaults.filter((d) => d.resource === 'caseFile')).toEqual([
+        { dropdown: 'operation', resource: 'caseFile', versions: [1], value: 'case_file_get' },
+        { dropdown: 'operation', resource: 'caseFile', versions: [2], value: 'case_file_create' },
+      ]);
+    });
+
+    it('Layer 1 passes it, and fails a node that preselects something else', async () => {
+      await generateN8nNode({ spec: pinned(), outputDir });
+      const check = async () =>
+        (await runTrackBLayer1({ mcpName: 'test', nodeDir: outputDir, spec: pinned(), skipLinter: true })).checks.find(
+          (c) => c.name === 'node_class',
+        )!;
+      expect((await check()).passed).toBe(true);
+
+      const node = await fs.readFile(nodePath(), 'utf8');
+      expect(node).toContain("        default: 'case_file_get',\n");
+      await fs.writeFile(nodePath(), node.replace("        default: 'case_file_get',\n", "        default: 'case_file_create',\n"));
+      const failed = await check();
+      expect(failed.passed).toBe(false);
+      expect(JSON.stringify(failed.error)).toContain(
+        "Operation dropdown of resource 'caseFile' (node version 1) must preselect 'case_file_get', found 'case_file_create'",
+      );
+    });
+  });
+});
+
+describe('a release may not change what a released node version preselects', () => {
+  let packageDir: string;
+  beforeEach(async () => {
+    packageDir = await fs.mkdtemp(path.join(os.tmpdir(), 'n8n-released-defaults-'));
+  });
+  afterEach(async () => {
+    await fs.rm(packageDir, { recursive: true, force: true });
+  });
+
+  const release = async (spec: N8nNodeSpec): Promise<void> => {
+    await generateN8nNode({ spec, outputDir: path.join(packageDir, 'n8n-node') });
+  };
+  /** The released node plus an operation that sorts before every other one of its resource. */
+  const withArchive = (pins?: N8nPinnedDefault[]): N8nNodeSpec => {
+    const spec = groupedSpec();
+    const archive = op('case_file_archive', 'Archive Case File');
+    spec.operations.push(archive);
+    spec.resources![0]!.operations.unshift(archive);
+    return pins ? { ...spec, pinnedDefaults: pins } : spec;
+  };
+
+  it('REFUSES the build that reproduces the drift: a new operation sorts first', async () => {
+    await release(groupedSpec());
+    const attempt = assertNothingDroppedFromReleasedNode(packageDir, 'test', withArchive());
+    await expect(attempt).rejects.toBeInstanceOf(BuildN8nNodeSpecError);
+    await expect(attempt).rejects.toThrow(
+      /Operation dropdown of resource 'caseFile' preselects 'case_file_create' on node version 1 and would preselect 'case_file_archive'/,
+    );
+    // The message carries the entry to add, ready to paste.
+    await expect(attempt).rejects.toThrow(
+      /"dropdown":"operation","resource":"caseFile","lastVersion":1,"value":"case_file_create"/,
+    );
+    // …and it must not be one prep-mcp is allowed to continue past.
+    await expect(attempt).rejects.toMatchObject({ stage: 'retired_operations' });
+  });
+
+  it('accepts the new operation once the released default is pinned', async () => {
+    await release(groupedSpec());
+    await expect(
+      assertNothingDroppedFromReleasedNode(packageDir, 'test', withArchive([pin({ value: 'case_file_create' })])),
+    ).resolves.toBeUndefined();
+  });
+
+  it('accepts a default changed on purpose: the pin says which released value it replaces', async () => {
+    await release(groupedSpec());
+    await expect(
+      assertNothingDroppedFromReleasedNode(packageDir, 'test', {
+        ...groupedSpec(),
+        pinnedDefaults: [pin({ replaces: 'case_file_create' })],
+      }),
+    ).resolves.toBeUndefined();
+  });
+
+  it('REFUSES a pin that moves a released default without saying so', async () => {
+    await release(groupedSpec());
+    // Editing a pin (or adding one with another value) is not a recorded decision.
+    const attempt = assertNothingDroppedFromReleasedNode(packageDir, 'test', {
+      ...groupedSpec(),
+      pinnedDefaults: [pin()],
+    });
+    await expect(attempt).rejects.toThrow(/preselects 'case_file_create' on node version 1 and would preselect 'case_file_get'/);
+    await expect(attempt).rejects.toThrow(/add "replaces" with the released one/);
+    // …nor is a `replaces` that names something the released node never preselected.
+    await expect(
+      assertNothingDroppedFromReleasedNode(packageDir, 'test', {
+        ...groupedSpec(),
+        pinnedDefaults: [pin({ replaces: 'evidence_get' })],
+      }),
+    ).rejects.toThrow(/would preselect 'case_file_get'/);
+  });
+
+  it('keeps a default chosen for new nodes when an operation that sorts first arrives later', async () => {
+    // No `lastVersion`: the choice holds for every version, present and future.
+    const chosen = pin({ lastVersion: undefined, replaces: 'case_file_create' });
+    await release({ ...groupedSpec(), pinnedDefaults: [chosen] });
+    await expect(
+      assertNothingDroppedFromReleasedNode(packageDir, 'test', withArchive([pin({ lastVersion: undefined })])),
+    ).resolves.toBeUndefined();
+  });
+
+  it('does not mind a new operation that leaves the preselected one where it was', async () => {
+    await release(groupedSpec());
+    const spec = groupedSpec();
+    const update = op('case_file_update', 'Update Case File');
+    spec.operations.push(update);
+    spec.resources![0]!.operations.push(update);
+    await expect(assertNothingDroppedFromReleasedNode(packageDir, 'test', spec)).resolves.toBeUndefined();
+  });
+
+  it('holds on the released versions only: a version that is new is free to preselect anything', async () => {
+    await release(withArchive()); // released: one version, "Archive Case File" preselected
+    // Archive is retired: version 1 keeps it, and keeps preselecting it; version 2 is new.
+    const next = groupedSpec([retiredOp('case_file_archive', 'Archive Case File', CASE_FILE)]);
+    await expect(assertNothingDroppedFromReleasedNode(packageDir, 'test', next)).resolves.toBeUndefined();
+    expect(
+      dropdownDefaults(buildNodeVersionView(next))
+        .filter((d) => d.resource === 'caseFile')
+        .map((d) => [d.versions, d.value]),
+    ).toEqual([
+      [[1], 'case_file_archive'],
+      [[2], 'case_file_create'],
+    ]);
+  });
+
+  it('compares version by version', () => {
+    const released = {
+      versions: [1, 2],
+      defaults: [
+        { dropdown: 'operation' as const, resource: 'evidence', value: 'a' }, // shown on every version
+        { dropdown: 'operation' as const, resource: 'caseFile', versions: [1], value: 'x' },
+      ],
+    };
+    const next = [
+      { dropdown: 'operation' as const, resource: 'evidence', versions: [1], value: 'a', pinned: true },
+      { dropdown: 'operation' as const, resource: 'evidence', versions: [2, 3], value: 'b', pinned: true },
+      { dropdown: 'operation' as const, resource: 'caseFile', versions: [1, 2, 3], value: 'y', pinned: true, replaces: 'x' },
+    ];
+    expect(movedDefaults(released, next)).toEqual([
+      { dropdown: 'operation', resource: 'evidence', version: 2, released: 'a', next: 'b' },
+    ]);
   });
 });

@@ -4,7 +4,8 @@ import process from 'node:process';
 import { fileURLToPath } from 'node:url';
 import type { ErrorReport } from '../schemas/error-report.schema.js';
 import type { N8nNodeSpec } from '../adapters/n8n-adapter/types.js';
-import { nodeVersions } from '../adapters/n8n-adapter/retired-operations.js';
+import { describeDropdown, nodeVersions, readReleasedNodeFacts } from '../adapters/n8n-adapter/retired-operations.js';
+import { buildNodeVersionView, dropdownDefaults } from '../adapters/n8n-adapter/version-view.js';
 import { SOURCE_FILE_PATTERNS_FALLBACK } from '../adapters/n8n-adapter/scanner-source-file-patterns.js';
 
 // Story 5.2: Track B — Layer 1 (structural lint).
@@ -351,6 +352,29 @@ async function checkNodeClass(opts: RunTrackBLayer1Options): Promise<TrackBLayer
       if (!src.includes(`show: { '@version': [${kept}], operation: ['${name}'] }`)) {
         issues.push(`Field '${field.name}' of retired operation '${name}' is not scoped to node version(s) ${kept}`);
         break;
+      }
+    }
+  }
+
+  // What each dropdown preselects is part of what a saved node runs (n8n does not store
+  // a parameter left at its default), so the rendered node must preselect exactly what
+  // the spec says — the first option, or the one the registry pins for that version.
+  const rendered = readReleasedNodeFacts(src);
+  if (!rendered) {
+    issues.push('the Resource and Operation dropdowns could not be read back, so their defaults cannot be checked');
+  } else {
+    for (const expected of dropdownDefaults(buildNodeVersionView(spec))) {
+      const found = rendered.defaults.find(
+        (d) =>
+          d.dropdown === expected.dropdown &&
+          d.resource === expected.resource &&
+          (d.versions ?? declaredVersions).join(',') === expected.versions.join(','),
+      );
+      const where = `${describeDropdown(expected)} (node version${expected.versions.length === 1 ? '' : 's'} ${expected.versions.join(', ')})`;
+      if (!found) {
+        issues.push(`${where} is missing`);
+      } else if (found.value !== expected.value) {
+        issues.push(`${where} must preselect '${expected.value}', found '${found.value}'`);
       }
     }
   }

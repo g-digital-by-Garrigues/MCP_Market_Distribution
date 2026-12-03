@@ -175,6 +175,47 @@ export interface N8nRetiredOperation {
 }
 
 /**
+ * The option a Resource or Operation dropdown preselects, fixed for the node versions
+ * that were released with it.
+ *
+ * n8n does not store a parameter left at its default: a node saved with the preselected
+ * operation carries no `operation` at all and runs whatever the package's default is
+ * when it executes. Left alone, the default is the first option in alphabetical order,
+ * so a new operation that sorts first changes what those saved nodes do — the EAD
+ * Enterprise Suite's Evidence resource went from "Complete Large Evidence Upload"
+ * (2.0.0) to "Cancel Large Evidence Upload" (2.1.0) that way.
+ *
+ * Stored beside the retired operations, in the `defaults` list of
+ * `templates/n8n-adapter/retired-operations/<mcp>.json`.
+ */
+export interface N8nPinnedDefault {
+  /** Which dropdown the pin is for. */
+  dropdown: 'resource' | 'operation';
+  /**
+   * For the Operation dropdown of a resource-grouped node: the resource it belongs
+   * to. Absent for the Resource dropdown, and for the one Operation dropdown of a node
+   * that has no resources.
+   */
+  resource?: string;
+  /**
+   * Last node version (`typeVersion`) the pin applies to. Absent: every version no
+   * nearer pin covers, including the ones the node gains later — a choice of what a
+   * new node should offer first, rather than a record of what an old one did.
+   */
+  lastVersion?: number;
+  /** The option value that stays preselected. */
+  value: string;
+  /**
+   * The value a released node version preselected before this pin, when the pin
+   * changes it. Without it the build refuses the change: moving a released default is
+   * only ever done on purpose, and this is where the purpose is written down.
+   */
+  replaces?: string;
+  /** Which release shipped it, or who decided it and why. Provenance only. */
+  reason: string;
+}
+
+/**
  * A named resource group used for the n8n resource+operation two-level UI
  * pattern (e.g. Evidence → Create, Get, List). Computed in build-node-spec.ts
  * from operation name prefixes and consumed by node.ts.hbs.
@@ -249,6 +290,11 @@ export interface N8nNodeSpec {
    * that call the MCP per operation iterate it.
    */
   retiredOperations?: N8nRetiredOperation[];
+  /**
+   * Dropdown defaults fixed for the node versions that were released with them.
+   * Absent: every dropdown preselects its first option.
+   */
+  pinnedDefaults?: N8nPinnedDefault[];
   /** Credential-class fields derived from server.json#environmentVariables. */
   credentials: N8nCredentialField[];
   /** Credential class name (always `<className>Api`). */

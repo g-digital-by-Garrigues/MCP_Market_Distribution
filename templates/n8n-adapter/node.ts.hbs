@@ -59,7 +59,7 @@ export class {{className}} implements INodeType {
 {{safe this.displayOptionsLine}}        options: [
 {{#each this.options}}          { name: {{json this.displayName}}, value: '{{this.value}}' },
 {{/each}}        ],
-        default: '{{this.options.0.value}}',
+        default: '{{this.default}}',
       },
 {{/each}}{{#each operationDropdowns}}      {
         displayName: 'Operation',
@@ -73,7 +73,7 @@ export class {{className}} implements INodeType {
             action: {{json this.displayName}},
           },
 {{/each}}        ],
-        default: '{{this.operations.0.name}}',
+        default: '{{this.default}}',
       },
 {{/each}}{{#each fieldOperations}}{{#each this.properties}}      {
         displayName: {{json this.displayName}},

@@ -264,5 +264,21 @@
         "httpUrlTemplate": "/case-files/{caseFileId}/evidence-groups/{evidenceGroupId}/large-evidence-uploads"
       }
     }
+  ],
+  "defaults": [
+    {
+      "dropdown": "operation",
+      "resource": "evidence",
+      "lastVersion": 1,
+      "value": "large_evidence_upload_complete",
+      "replaces": "large_evidence_upload_cancel",
+      "reason": "What 2.0.0 preselected, the last release n8n accepted. 2.1.0 and 2.1.1 preselected large_evidence_upload_cancel because that operation was added and sorts first; both take the same three fields, so a node saved on 2.0.0 with the preselected operation ran the other one. Decided with Hugo on 2026-12-03."
+    },
+    {
+      "dropdown": "operation",
+      "resource": "evidence",
+      "value": "evidence_create",
+      "reason": "Product decision (Hugo, 2026-12-03): a new node offers the ordinary evidence upload first; large uploads are the exception. In force from node version 2, first released in 2.1.2."
+    }
   ]
 }

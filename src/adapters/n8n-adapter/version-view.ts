@@ -1,5 +1,5 @@
-import { nodeVersions } from './retired-operations.js';
-import type { N8nNodeSpec, N8nOperationSpec } from './types.js';
+import { describeDropdown, nodeVersions, type NextDropdownDefault } from './retired-operations.js';
+import type { N8nNodeSpec, N8nOperationSpec, N8nPinnedDefault } from './types.js';
 
 // What node.ts.hbs needs in order to render a node with more than one version.
 //
@@ -10,12 +10,16 @@ import type { N8nNodeSpec, N8nOperationSpec } from './types.js';
 // its versions — n8n's own pattern for this. Dropdowns whose list is the same on every
 // version are emitted once, unscoped, exactly as before.
 //
+// A dropdown preselects its first option unless the product's registry pins another
+// one for that node version (N8nPinnedDefault). Two versions with the same list and
+// different defaults are two dropdowns, for the same reason.
+//
 // The fragments that vary (`displayOptions` lines, the `'@version'` condition) are
 // pre-rendered here as strings because Handlebars 4 mangles whitespace around an
 // `{{#if}}` nested in an `{{#each}}` — the same reason `stubSuffix` exists.
 //
-// With no retired operation this returns the node as it has always been rendered:
-// `version: 1`, one dropdown per resource, no '@version' anywhere.
+// With no retired operation and no pinned default this returns the node as it has
+// always been rendered: `version: 1`, one dropdown per resource, no '@version' anywhere.
 
 export interface NodeVersionView {
   /** The literal after `version:` — `1`, or `[1, 2]`. */
@@ -34,11 +38,25 @@ export interface NodeVersionView {
   resourceDropdowns: Array<{
     displayOptionsLine: string;
     options: Array<{ displayName: string; value: string }>;
+    /** The option it preselects. */
+    default: string;
+    /** Node versions it is shown on. */
+    versions: number[];
+    /** `default` comes from the registry, not from the option order. */
+    pinned: boolean;
+    /** The released value the pin says it takes the place of. */
+    replaces?: string;
   }>;
   operationDropdowns: Array<{
     /** The lines between `type: 'options',` and `options: [`. */
     headLines: string;
     operations: N8nOperationSpec[];
+    /** Resource it belongs to. Absent on a node with a flat Operation dropdown. */
+    resource?: string;
+    default: string;
+    versions: number[];
+    pinned: boolean;
+    replaces?: string;
   }>;
   /**
    * Live operations followed by retired ones: what the field definitions and the
@@ -47,6 +65,11 @@ export interface NodeVersionView {
    */
   fieldOperations: Array<N8nOperationSpec & { versionShow: string }>;
 }
+
+/** The part of a spec that decides what each node version offers. */
+type VersionedSpec = Pick<N8nNodeSpec, 'operations' | 'resources' | 'retiredOperations' | 'pinnedDefaults'>;
+
+type ResourceAt = { displayName: string; value: string; operations: N8nOperationSpec[] };
 
 const byDisplayName = <T extends { displayName: string }>(a: T, b: T): number =>
   a.displayName.localeCompare(b.displayName, 'en');
@@ -74,8 +97,131 @@ function groupVersions<T>(
   return groups.map(({ versions: vs, value }) => ({ versions: vs, value }));
 }
 
+/** The resources of a grouped node on one version, each with that version's operations. */
+function resourcesOn(spec: VersionedSpec, version: number): ResourceAt[] {
+  const list: ResourceAt[] = spec.resources!.map((r) => ({ ...r, operations: [...r.operations] }));
+  for (const r of (spec.retiredOperations ?? []).filter((x) => x.lastVersion >= version)) {
+    // build-node-spec refuses a retired operation without a resource on a grouped node.
+    const res = r.resource!;
+    let target = list.find((x) => x.value === res.value);
+    if (!target) {
+      target = { displayName: res.displayName, value: res.value, operations: [] };
+      list.push(target);
+    }
+    target.operations.push(r.operation);
+  }
+  for (const r of list) r.operations.sort(byDisplayName);
+  return list.sort(byDisplayName);
+}
+
+/** The operations of a flat node on one version. */
+function operationsOn(spec: VersionedSpec, version: number): N8nOperationSpec[] {
+  return [
+    ...spec.operations,
+    ...(spec.retiredOperations ?? []).filter((r) => r.lastVersion >= version).map((r) => r.operation),
+  ];
+}
+
+/**
+ * The pin in force for a dropdown on one node version: the one with the nearest
+ * `lastVersion` at or above it, and failing that the one without a `lastVersion`.
+ */
+function pinOn(
+  pins: readonly N8nPinnedDefault[],
+  dropdown: 'resource' | 'operation',
+  resource: string | undefined,
+  version: number,
+): N8nPinnedDefault | undefined {
+  const reach = (p: N8nPinnedDefault): number => p.lastVersion ?? Number.POSITIVE_INFINITY;
+  return pins
+    .filter((p) => p.dropdown === dropdown && p.resource === resource && reach(p) >= version)
+    .sort((a, b) => reach(a) - reach(b))[0];
+}
+
+/** What a dropdown preselects on one version: its pin, or its first option. */
+function defaultOn(
+  pins: readonly N8nPinnedDefault[],
+  dropdown: 'resource' | 'operation',
+  resource: string | undefined,
+  version: number,
+  values: readonly string[],
+): { value: string; pinned: boolean; replaces?: string } {
+  const pin = pinOn(pins, dropdown, resource, version);
+  if (!pin) return { value: values[0]!, pinned: false };
+  if (!values.includes(pin.value)) {
+    // build-node-spec runs pinnedDefaultProblems first; reaching this is a caller that skipped it.
+    throw new Error(
+      `The ${describeDropdown(pin)} is pinned to '${pin.value}', which node version ${version} does not offer.`,
+    );
+  }
+  return { value: pin.value, pinned: true, ...(pin.replaces ? { replaces: pin.replaces } : {}) };
+}
+
+/**
+ * What is wrong with a product's pinned defaults, given the node they are for. Empty
+ * when every pin names a dropdown the node has and an option that dropdown offers on
+ * every version the pin covers.
+ */
+export function pinnedDefaultProblems(spec: VersionedSpec): string[] {
+  const pins = spec.pinnedDefaults ?? [];
+  const versions = nodeVersions(spec.retiredOperations);
+  const latest = versions[versions.length - 1]!;
+  const problems: string[] = [];
+  for (const pin of pins) {
+    const what = describeDropdown(pin);
+    if (pin.lastVersion !== undefined && pin.lastVersion > latest) {
+      problems.push(`the ${what} is pinned up to node version ${pin.lastVersion}, but the node only declares up to ${latest}`);
+      continue;
+    }
+    if (!spec.resources) {
+      if (pin.dropdown === 'resource' || pin.resource !== undefined) {
+        problems.push(`the ${what} is pinned, but this node has a single Operation dropdown and no resources`);
+        continue;
+      }
+    } else if (pin.dropdown === 'operation' && pin.resource === undefined) {
+      problems.push(`an Operation dropdown is pinned to '${pin.value}' without naming its resource, and this node has one Operation dropdown per resource`);
+      continue;
+    }
+    // Only on the versions where this pin is the one in force does its option have to exist.
+    for (const v of versions.filter((x) => pinOn(pins, pin.dropdown, pin.resource, x) === pin)) {
+      let values: string[] | undefined;
+      if (!spec.resources) values = operationsOn(spec, v).map((o) => o.name);
+      else if (pin.dropdown === 'resource') values = resourcesOn(spec, v).map((r) => r.value);
+      else values = resourcesOn(spec, v).find((r) => r.value === pin.resource)?.operations.map((o) => o.name);
+      if (!values) {
+        problems.push(`the ${what} is pinned, but node version ${v} has no such resource`);
+      } else if (!values.includes(pin.value)) {
+        problems.push(`the ${what} is pinned to '${pin.value}', which node version ${v} does not offer`);
+      }
+    }
+  }
+  return problems;
+}
+
+/** Every dropdown of the view with what it preselects — what the guard and the gate compare. */
+export function dropdownDefaults(view: NodeVersionView): NextDropdownDefault[] {
+  return [
+    ...view.resourceDropdowns.map((d) => ({
+      dropdown: 'resource' as const,
+      versions: d.versions,
+      value: d.default,
+      pinned: d.pinned,
+      ...(d.replaces ? { replaces: d.replaces } : {}),
+    })),
+    ...view.operationDropdowns.map((d) => ({
+      dropdown: 'operation' as const,
+      ...(d.resource ? { resource: d.resource } : {}),
+      versions: d.versions,
+      value: d.default,
+      pinned: d.pinned,
+      ...(d.replaces ? { replaces: d.replaces } : {}),
+    })),
+  ];
+}
+
 export function buildNodeVersionView(spec: N8nNodeSpec): NodeVersionView {
   const retired = spec.retiredOperations ?? [];
+  const pins = spec.pinnedDefaults ?? [];
   const versions = nodeVersions(retired);
   const latest = versions[versions.length - 1]!;
 
@@ -91,24 +237,44 @@ export function buildNodeVersionView(spec: N8nNodeSpec): NodeVersionView {
     `        noDataExpression: true,\n        displayOptions: { show: { ${scope}resource: ['${resource}'] } },\n`;
 
   if (versions.length === 1) {
+    const only = (dropdown: 'resource' | 'operation', resource: string | undefined, values: string[]) => {
+      const { value, ...rest } = defaultOn(pins, dropdown, resource, 1, values);
+      return { default: value, versions: [1], ...rest };
+    };
     return {
       versionLiteral: '1',
       codexNodeVersion: '1.0',
       defaultVersionLine: '',
       retiredHeaderLine: '',
       resourceDropdowns: spec.resources
-        ? [{ displayOptionsLine: '', options: spec.resources.map(({ displayName, value }) => ({ displayName, value })) }]
+        ? [
+            {
+              displayOptionsLine: '',
+              options: spec.resources.map(({ displayName, value }) => ({ displayName, value })),
+              ...only('resource', undefined, spec.resources.map((r) => r.value)),
+            },
+          ]
         : [],
       operationDropdowns: spec.resources
-        ? spec.resources.map((r) => ({ headLines: resourceHead(r.value, ''), operations: r.operations }))
-        : [{ headLines: '', operations: spec.operations }],
+        ? spec.resources.map((r) => ({
+            headLines: resourceHead(r.value, ''),
+            operations: r.operations,
+            resource: r.value,
+            ...only('operation', r.value, r.operations.map((o) => o.name)),
+          }))
+        : [
+            {
+              headLines: '',
+              operations: spec.operations,
+              ...only('operation', undefined, spec.operations.map((o) => o.name)),
+            },
+          ],
       fieldOperations,
     };
   }
 
   const isScoped = (vs: readonly number[]): boolean => vs.length !== versions.length;
   const scopeOf = (vs: readonly number[]): string => (isScoped(vs) ? `${versionCondition(vs)}, ` : '');
-  const retiredAt = (v: number) => retired.filter((r) => r.lastVersion >= v);
 
   const view: NodeVersionView = {
     versionLiteral: `[${versions.join(', ')}]`,
@@ -123,49 +289,48 @@ export function buildNodeVersionView(spec: N8nNodeSpec): NodeVersionView {
   };
 
   if (!spec.resources) {
-    // Flat node: one Operation dropdown per distinct list.
+    // Flat node: one Operation dropdown per distinct list and default.
     const lists = groupVersions(
       versions,
-      (v) => [...spec.operations, ...retiredAt(v).map((r) => r.operation)],
-      (ops) => ops.map((o) => o.name).join('|'),
+      (v) => {
+        const operations = operationsOn(spec, v);
+        return { operations, ...defaultOn(pins, 'operation', undefined, v, operations.map((o) => o.name)) };
+      },
+      (d) => `${d.operations.map((o) => o.name).join('|')}#${d.value}`,
     );
     view.operationDropdowns = lists.map((g) => ({
       headLines: isScoped(g.versions)
         ? `        displayOptions: { show: { ${versionCondition(g.versions)} } },\n`
         : '',
-      operations: g.value,
+      operations: g.value.operations,
+      default: g.value.value,
+      versions: g.versions,
+      pinned: g.value.pinned,
+      ...(g.value.replaces ? { replaces: g.value.replaces } : {}),
     }));
     return view;
   }
 
   // Resource-grouped node: the resources, and each resource's operations, per version.
-  type ResourceAt = { displayName: string; value: string; operations: N8nOperationSpec[] };
   const resourcesAt = new Map<number, ResourceAt[]>();
-  for (const v of versions) {
-    const list: ResourceAt[] = spec.resources.map((r) => ({ ...r, operations: [...r.operations] }));
-    for (const r of retiredAt(v)) {
-      // build-node-spec refuses a retired operation without a resource on a grouped node.
-      const res = r.resource!;
-      let target = list.find((x) => x.value === res.value);
-      if (!target) {
-        target = { displayName: res.displayName, value: res.value, operations: [] };
-        list.push(target);
-      }
-      target.operations.push(r.operation);
-    }
-    for (const r of list) r.operations.sort(byDisplayName);
-    resourcesAt.set(v, list.sort(byDisplayName));
-  }
+  for (const v of versions) resourcesAt.set(v, resourcesOn(spec, v));
 
   view.resourceDropdowns = groupVersions(
     versions,
-    (v) => resourcesAt.get(v),
-    (list) => list.map((r) => r.value).join('|'),
+    (v) => {
+      const list = resourcesAt.get(v)!;
+      return { list, ...defaultOn(pins, 'resource', undefined, v, list.map((r) => r.value)) };
+    },
+    (d) => `${d.list.map((r) => r.value).join('|')}#${d.value}`,
   ).map((g) => ({
     displayOptionsLine: isScoped(g.versions)
       ? `        displayOptions: { show: { ${versionCondition(g.versions)} } },\n`
       : '',
-    options: g.value.map(({ displayName, value }) => ({ displayName, value })),
+    options: g.value.list.map(({ displayName, value }) => ({ displayName, value })),
+    default: g.value.value,
+    versions: g.versions,
+    pinned: g.value.pinned,
+    ...(g.value.replaces ? { replaces: g.value.replaces } : {}),
   }));
 
   const everyResource = new Map<string, string>();
@@ -174,11 +339,23 @@ export function buildNodeVersionView(spec: N8nNodeSpec): NodeVersionView {
   for (const { value } of ordered) {
     const lists = groupVersions(
       versions,
-      (v) => resourcesAt.get(v)!.find((r) => r.value === value)?.operations,
-      (ops) => ops.map((o) => o.name).join('|'),
+      (v) => {
+        const operations = resourcesAt.get(v)!.find((r) => r.value === value)?.operations;
+        if (!operations) return undefined;
+        return { operations, ...defaultOn(pins, 'operation', value, v, operations.map((o) => o.name)) };
+      },
+      (d) => `${d.operations.map((o) => o.name).join('|')}#${d.value}`,
     );
     for (const g of lists) {
-      view.operationDropdowns.push({ headLines: resourceHead(value, scopeOf(g.versions)), operations: g.value });
+      view.operationDropdowns.push({
+        headLines: resourceHead(value, scopeOf(g.versions)),
+        operations: g.value.operations,
+        resource: value,
+        default: g.value.value,
+        versions: g.versions,
+        pinned: g.value.pinned,
+        ...(g.value.replaces ? { replaces: g.value.replaces } : {}),
+      });
     }
   }
   return view;

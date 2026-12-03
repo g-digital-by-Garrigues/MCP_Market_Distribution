@@ -103,6 +103,16 @@ The snapshot is taken with the adapter as it is today over the old source tree �
 
 If it is **not** intended — a tool lost its `// Sourced from operation:` / `// n8n-http:` header by accident — the fix is in generation, not here.
 
+**What a dropdown preselects is part of what a saved node runs.** n8n does not store a parameter left at its default: a node saved with the preselected operation has no `operation` in its workflow, and runs whatever the installed package preselects. The default is the first option in alphabetical order, so an operation that is merely *added* and sorts first changes what those nodes do, with no warning anywhere. It happened once: the EAD Enterprise Suite's Evidence resource preselected "Complete Large Evidence Upload" in 2.0.0 and "Cancel Large Evidence Upload" from 2.1.0 — same three fields. n8n's review did not notice; we did, comparing the published packages.
+
+- The same registry file carries a `defaults` list. An entry fixes what one dropdown preselects: `dropdown` (`resource` or `operation`), the `resource` an Operation dropdown belongs to, the `value`, a `reason`, and optionally `lastVersion` — the last node version it applies to. Without `lastVersion` it holds for every version no nearer entry covers, including future ones: that is a choice of what a new node should offer first, not a record of what an old one did (`version-view.ts#buildNodeVersionView`).
+- Two versions with the same list and different defaults are two dropdowns, each scoped to its versions, like two versions with different lists.
+- `/prep-mcp` refuses a node that would preselect something else, on a node version already released, than the released node does. The message prints the entry that keeps it (`retired-operations.ts#movedDefaults`).
+- Changing a released default on purpose takes an entry that also says which released value it `replaces`. Editing an entry is not enough: the next build finds the released default moved and nothing naming it.
+- An entry that names a dropdown the node does not have, or an option it does not offer on a version the entry covers, fails the build (`version-view.ts#pinnedDefaultProblems`). Layer 1 checks that every rendered dropdown preselects exactly what the spec says.
+
+The Suite has two entries, decided with Hugo on 2026-12-03: node version 1 goes back to what 2.0.0 preselected (the last release n8n accepted), and from version 2 a new node offers "Create Evidence" first — the ordinary upload, large ones being the exception. GoCertius and EAD Factory have none: their defaults never moved.
+
 ## The node's own repository
 
 n8n's review of GoCertius 2.1.2 (2026-12-03), once the versioning was accepted:
