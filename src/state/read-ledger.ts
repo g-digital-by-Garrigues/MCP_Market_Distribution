@@ -15,6 +15,7 @@ import {
   TRACK_B_TARGET_IDS,
 } from '../schemas/target-ids.js';
 import { loadDistributionConfig } from '../distribution/load-distribution-config.js';
+import { applyMirrorRouting, loadN8nMirrorRepoUrl } from '../adapters/n8n-adapter/n8n-mirror.js';
 
 // Story 4.8: ledger-read CLI invoked by publish.yml's `ledger-read` job
 // after setup. Clones the releases/state orphan branch into a temp dir,
@@ -34,11 +35,15 @@ import { loadDistributionConfig } from '../distribution/load-distribution-config
 //                                          orphan branch
 //   LEDGER_REPOSITORY                   — owner/repo holding releases/state
 //                                          (the pipeline repo; see resolveLedgerRepository)
-//   GITHUB_REPOSITORY                   — fallback (set by GH Actions)
+//   GITHUB_REPOSITORY                   — fallback (set by GH Actions). Inside the
+//                                          reusable workflow it is the CALLER, which
+//                                          is how a node's mirror repo is recognised
+//   DRY_RUN (optional)                  — 'true' on a dry-run
 //   GITHUB_OUTPUT                       — output file path
 //
 // Outputs (per-target should-run booleans + the full ledger JSON):
 //   run_<target> = 'true' | 'false'
+//   n8n_mirror_caller = 'true' | 'false' — this run was started by the node's mirror
 //   ledger_json = '{...}'  (the current ledger before this run)
 
 const STATE_BRANCH = 'releases/state';
@@ -145,8 +150,32 @@ async function main(): Promise<number> {
     }
   }
 
+  // A product whose node has a mirror repository publishes the node from there and
+  // from nowhere else (see n8n-mirror.ts). Applied last: it narrows, never widens.
+  let mirrorRepoUrl: string | undefined;
+  try {
+    mirrorRepoUrl = await loadN8nMirrorRepoUrl(process.cwd(), mcpName);
+  } catch (err) {
+    process.stderr.write(`read-ledger: FATAL — ${(err as Error).message}\n`);
+    return 1;
+  }
+  const nodeWasDue = runSet.has('n8n');
+  const { callerIsMirror } = applyMirrorRouting(runSet, {
+    mirrorRepoUrl,
+    callerRepository: process.env.GITHUB_REPOSITORY?.trim(),
+    dryRun: process.env.DRY_RUN === 'true',
+  });
+  if (nodeWasDue && !runSet.has('n8n')) {
+    // Said out loud: an operator who dispatches `step=n8n` from the MCP repo out of
+    // habit would otherwise get a green run that published nothing and said nothing.
+    process.stderr.write(
+      `read-ledger: the n8n node of '${mcpName}' is published from its own repository (${mirrorRepoUrl}), not from ${process.env.GITHUB_REPOSITORY ?? 'this repository'} — skipping it here. Tag or dispatch that repository to publish the node.\n`,
+    );
+  }
+
   // Emit per-target run_<id> outputs.
   const lines: string[] = [];
+  lines.push(`n8n_mirror_caller=${callerIsMirror ? 'true' : 'false'}`);
   for (const id of allTargets) {
     const safeId = id.replace(/-/g, '_');
     lines.push(`run_${safeId}=${runSet.has(id) ? 'true' : 'false'}`);

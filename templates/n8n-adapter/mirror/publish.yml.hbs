@@ -1,0 +1,69 @@
+name: Publish
+
+# Publishes {{packageName}} to npm, with provenance, from this repository.
+#
+# This repository is an exact copy of the `n8n-node/` folder of
+# {{sourceRepoUrl}}, where the connector is generated together with the MCP server.
+# The publish logic lives in the g-digital distribution pipeline
+# (g-digital-by-Garrigues/MCP_Market_Distribution): it rebuilds the connector from
+# the MCP source at the same version, stops unless the result is byte-identical to
+# this repository, runs its gates and publishes.
+#
+# To release a version:
+#   1. The MCP repository is released first and carries the tag v<VERSION>.
+#   2. This repository is synced from that tag and the change is merged to main.
+#   3. git tag v<VERSION> && git push origin v<VERSION>   (from main, here)
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to publish (the MCP repository must declare the same one)"
+        required: true
+        type: string
+      dry_run:
+        description: "Dry-run — run every gate, publish nothing"
+        required: false
+        type: boolean
+        default: false
+
+# What the reusable pipeline workflow needs granted by its caller:
+#   id-token:write      — npm OIDC trusted publishing and the provenance attestation
+#   contents:write      — requested by pipeline jobs that do not run from here
+#   pull-requests:write — the release-report comment
+permissions:
+  contents: write
+  id-token: write
+  pull-requests: write
+
+jobs:
+  prepare:
+    name: Extract version from tag or input
+    runs-on: ubuntu-latest
+    outputs:
+      version: $\{{ steps.v.outputs.version }}
+    steps:
+      - id: v
+        env:
+          INPUT_VERSION: $\{{ inputs.version }}
+        run: |
+          if [ -n "$INPUT_VERSION" ]; then
+            echo "version=$INPUT_VERSION" >> "$GITHUB_OUTPUT"
+          else
+            echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+          fi
+
+  publish:
+    name: Publish via g-digital MCP pipeline
+    needs: prepare
+    uses: g-digital-by-Garrigues/MCP_Market_Distribution/.github/workflows/publish.yml@main
+    with:
+      mcp_name: {{nodeName}}
+      version: $\{{ needs.prepare.outputs.version }}
+      step: all
+      track: b
+      dry_run: $\{{ inputs.dry_run == true }}
+    secrets: inherit

@@ -32,6 +32,9 @@ mcps:
   # GoCertius MCP — certified evidence, dossiers, notifications, certified chats.
   gocertius:
     repo_url: "https://github.com/g-digital-by-Garrigues/GoCertius_MCP"
+    # The n8n node is published from this repository — an exact copy of the MCP
+    # repo's n8n-node/ folder (n8n review 2026-12-03; src/adapters/n8n-adapter/n8n-mirror.ts).
+    n8n_mirror_repo_url: "https://github.com/g-digital-by-Garrigues/n8n-nodes-gocertius"
 
   # EAD Enterprise Suite MCP — signature workflows + GoCertius surface for enterprise legal processes.
   ead-enterprise-suite:

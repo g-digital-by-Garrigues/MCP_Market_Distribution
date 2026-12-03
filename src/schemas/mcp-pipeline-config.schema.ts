@@ -26,6 +26,23 @@ export const mcpEntrySchema = z
       message:
         'repo_url must be the full HTTPS URL of the MCP source repo (e.g., https://github.com/g-digital-by-Garrigues/EAD-Factory-MCP)',
     }),
+    // The dedicated repository the n8n node is published from — an exact copy of the
+    // MCP repo's `n8n-node/` folder. Optional: without it the node is published from
+    // the MCP repo. See src/adapters/n8n-adapter/n8n-mirror.ts.
+    //
+    // GitHub only, and no `.git` suffix: n8n's scanner resolves the source from the
+    // npm provenance and recognises `github.com` alone, and npm refuses a publish
+    // whose package.json `repository.url` does not match the publishing repository.
+    n8n_mirror_repo_url: z
+      .string()
+      .regex(/^https:\/\/github\.com\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/, {
+        message:
+          'n8n_mirror_repo_url must be https://github.com/<owner>/<repo>, with no trailing slash or .git',
+      })
+      .refine((url) => !url.endsWith('.git'), {
+        message: 'n8n_mirror_repo_url must not end in .git',
+      })
+      .optional(),
   })
   .strict();
 

@@ -113,6 +113,13 @@ interface RunAdapterBuildOptions {
   outputDir: string;
   dryRun: boolean;
   repoRoot?: string;
+  /**
+   * Rewrite the lockfile of a node with its own repository (`npm install
+   * --package-lock-only`, network). `/prep-mcp` does; the publish does not — it keeps
+   * the lockfile the release carries, so that what it rebuilds stays comparable with
+   * the mirror byte for byte.
+   */
+  refreshLockfile?: boolean;
 }
 
 /**
@@ -200,6 +207,68 @@ export async function assertNothingDroppedFromReleasedNode(
   );
 }
 
+const NODE_LOCKFILE = 'package-lock.json';
+
+/**
+ * A node with its own repository carries a lockfile, as n8n-nodes-starter does: its
+ * CI installs with `npm ci`, which needs one. `/prep-mcp` writes it; every other
+ * build keeps it and only checks that it still describes this version, because a
+ * lockfile left behind by the previous release is the drift this pipeline has
+ * shipped before (ead-factory went out with one declaring the old version).
+ */
+async function ensureNodeLockfile(nodeDir: string, spec: N8nNodeSpec, refresh: boolean): Promise<void> {
+  const lockPath = path.join(nodeDir, NODE_LOCKFILE);
+  if (refresh) {
+    const { spawnSync } = await import('node:child_process');
+    // Two things learned the hard way (2026-12-03), both invisible until `npm ci`
+    // runs in the mirror: a lockfile written by npm 10 for this dependency tree is
+    // refused by npm 10's own `npm ci` ("lock file's ignore@5.3.2 does not satisfy
+    // ignore@7.0.17"), and so is one written with --package-lock-only. So: npm >= 11,
+    // and a real install — done in a scratch copy so no node_modules is left in the
+    // source repo's folder.
+    const npmVersion = spawnSync('npm', ['--version'], { encoding: 'utf8' }).stdout?.trim() ?? '';
+    if (!(Number(npmVersion.split('.')[0]) >= 11)) {
+      throw new BuildN8nNodeSpecError(
+        'node_repository',
+        `Writing the node's ${NODE_LOCKFILE} needs npm 11 or later (found ${npmVersion || 'none'}): the lockfile npm 10 writes for this tree fails \`npm ci\` in the mirror repository.`,
+      );
+    }
+    const os = await import('node:os');
+    const scratch = await fs.mkdtemp(path.join(os.tmpdir(), 'n8n-node-lock-'));
+    try {
+      await fs.cp(nodeDir, scratch, { recursive: true });
+      await fs.rm(path.join(scratch, NODE_LOCKFILE), { force: true });
+      const result = spawnSync('npm', ['install', '--ignore-scripts', '--no-audit', '--no-fund'], {
+        cwd: scratch,
+        encoding: 'utf8',
+      });
+      if (result.status !== 0) {
+        throw new BuildN8nNodeSpecError(
+          'node_repository',
+          `Could not write the node's ${NODE_LOCKFILE} (npm install exited ${result.status}): ${(result.stderr ?? '').trim().slice(-400)}`,
+        );
+      }
+      await fs.copyFile(path.join(scratch, NODE_LOCKFILE), lockPath);
+    } finally {
+      await fs.rm(scratch, { recursive: true, force: true });
+    }
+    return;
+  }
+  let lock: { name?: string; version?: string };
+  try {
+    lock = JSON.parse(await fs.readFile(lockPath, 'utf8')) as { name?: string; version?: string };
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return; // nothing to keep in step
+    throw err;
+  }
+  if (lock.name !== spec.packageName || lock.version !== spec.version) {
+    throw new BuildN8nNodeSpecError(
+      'node_repository',
+      `n8n-node/${NODE_LOCKFILE} describes ${lock.name ?? '?'}@${lock.version ?? '?'}, not ${spec.packageName}@${spec.version}. It was left behind by an earlier release: re-run /prep-mcp, which rewrites it.`,
+    );
+  }
+}
+
 export async function runAdapterBuild(opts: RunAdapterBuildOptions): Promise<AdapterBuildSummary> {
   // Resolve to absolute paths upfront. The substitution step delegates
   // to `npm pack --pack-destination <outputDir>` from a subprocess whose
@@ -241,6 +310,7 @@ export async function runAdapterBuild(opts: RunAdapterBuildOptions): Promise<Ada
     spec,
     outputDir,
     ...(sourceLogoAbsPath ? { sourceLogoAbsPath } : {}),
+    ...(spec.nodeRepoUrl ? { sourceLicenseAbsPath: path.join(packageDir, 'LICENSE') } : {}),
   });
 
   // Story 15.3: apply n8n's own autofixes (sentence-case actions, trailing periods,
@@ -261,7 +331,10 @@ export async function runAdapterBuild(opts: RunAdapterBuildOptions): Promise<Ada
   // source MCP repository contains the exact .ts that produced the published
   // npm package. This satisfies the n8n Creator Portal source-verifiability
   // requirement (package.json#repository.directory = "n8n-node").
-  await copyN8nNodeSource(outputDir, packageDir);
+  await copyN8nNodeSource(outputDir, packageDir, spec.nodeRepoUrl ? { preserve: [NODE_LOCKFILE] } : {});
+  if (spec.nodeRepoUrl) {
+    await ensureNodeLockfile(path.join(packageDir, 'n8n-node'), spec, opts.refreshLockfile === true);
+  }
 
   // Drop the spec next to the generated tree so Layer 1 (lint) has its
   // truth source without re-running buildN8nNodeSpec.

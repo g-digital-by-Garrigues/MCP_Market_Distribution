@@ -45,12 +45,15 @@ async function runScript(env: Record<string, string>, cwd: string = REPO_ROOT): 
           cwd,
           env: {
             ...process.env,
-            ...env,
-            GITHUB_OUTPUT: outputPath,
             // Force the script down the "could not clone" empty-ledger
             // fallback by giving it a repo path that can't be cloned.
-            // BOT_PAT is intentionally absent.
+            // BOT_PAT is intentionally absent. LEDGER_REPOSITORY is what the
+            // script reads first, so a test may set GITHUB_REPOSITORY to the
+            // caller it wants to simulate without making the ledger clonable.
+            LEDGER_REPOSITORY: 'g-digital-by-Garrigues/does-not-exist-and-cannot-clone',
             GITHUB_REPOSITORY: 'g-digital-by-Garrigues/does-not-exist-and-cannot-clone',
+            ...env,
+            GITHUB_OUTPUT: outputPath,
           },
           stdio: ['ignore', 'pipe', 'pipe'],
         },
@@ -261,6 +264,74 @@ describe('read-ledger CLI', () => {
       );
       expect(r.exitCode).toBe(0);
       expect(r.outputs.run_smithery).toBe('false');
+    }, 30_000);
+  });
+
+  // n8n review 2026-12-03: a node with its own (mirror) repository is published from
+  // there and from nowhere else — published from the MCP repo it carries that repo's
+  // provenance, which is what n8n refused. The caller is GITHUB_REPOSITORY: inside the
+  // reusable workflow that is the repo that started the run.
+  describe("a node with its own repository is only published from it", () => {
+    const MIRROR = 'g-digital-by-Garrigues/n8n-nodes-ead-factory';
+    let mirrorCwd: string;
+    beforeAll(async () => {
+      mirrorCwd = await fs.mkdtemp(path.join(os.tmpdir(), 'read-ledger-mirror-'));
+      await writeTestConfig({ repoRoot: mirrorCwd, distributionOverrides: { skip_targets: undefined } });
+      const registryPath = path.join(mirrorCwd, 'mcp-pipeline.yaml');
+      const registry = await fs.readFile(registryPath, 'utf8');
+      await fs.writeFile(
+        registryPath,
+        registry.replace(/(repo_url: .*EAD-Factory-MCP.*\n)/, `$1    n8n_mirror_repo_url: https://github.com/${MIRROR}\n`),
+      );
+      expect(await fs.readFile(registryPath, 'utf8')).toContain('n8n_mirror_repo_url');
+    });
+    afterAll(async () => {
+      await fs.rm(mirrorCwd, { recursive: true, force: true });
+    });
+    const base = { MCP_NAME: 'ead-factory', VERSION: '1.0.0', PIPELINE_RUN_ID: 'run-1', RETRY_STEP: '', RETRY_TRACK: '' };
+
+    it('the MCP repo publishes the server and leaves the node out', async () => {
+      const r = await runScript({ ...base, GITHUB_REPOSITORY: 'g-digital-by-Garrigues/EAD-Factory-MCP' }, mirrorCwd);
+      expect(r.exitCode).toBe(0);
+      expect(r.outputs.run_n8n).toBe('false');
+      expect(r.outputs.run_npm).toBe('true');
+      expect(r.outputs.run_docker_hub).toBe('true');
+      expect(r.outputs.n8n_mirror_caller).toBe('false');
+    }, 30_000);
+
+    it('the mirror publishes the node and nothing else, whatever track it asks for', async () => {
+      const r = await runScript({ ...base, RETRY_TRACK: 'both', GITHUB_REPOSITORY: MIRROR }, mirrorCwd);
+      expect(r.exitCode).toBe(0);
+      expect(r.outputs.n8n_mirror_caller).toBe('true');
+      expect(r.outputs.run_n8n).toBe('true');
+      for (const flag of ALL_FLAGS.filter((f) => f !== 'run_n8n')) expect(r.outputs[flag]).toBe('false');
+    }, 30_000);
+
+    it('an explicit n8n retry from the MCP repo does not publish the node from the wrong place', async () => {
+      const r = await runScript(
+        { ...base, RETRY_STEP: 'n8n', GITHUB_REPOSITORY: 'g-digital-by-Garrigues/EAD-Factory-MCP' },
+        mirrorCwd,
+      );
+      expect(r.exitCode).toBe(0);
+      expect(r.outputs.run_n8n).toBe('false');
+    }, 30_000);
+
+    it('a dry-run from anywhere still runs the node gates (nothing is published)', async () => {
+      const r = await runScript(
+        { ...base, DRY_RUN: 'true', GITHUB_REPOSITORY: 'g-digital-by-Garrigues/MCP_Market_Distribution' },
+        mirrorCwd,
+      );
+      expect(r.exitCode).toBe(0);
+      expect(r.outputs.run_n8n).toBe('true');
+      expect(r.outputs.n8n_mirror_caller).toBe('false');
+    }, 30_000);
+
+    it('a product without a mirror is untouched', async () => {
+      const r = await runScript({ ...base, MCP_NAME: 'fictitious-test-mcp', GITHUB_REPOSITORY: MIRROR }, neutralCwd);
+      expect(r.exitCode).toBe(0);
+      expect(r.outputs.run_n8n).toBe('true');
+      expect(r.outputs.run_npm).toBe('true');
+      expect(r.outputs.n8n_mirror_caller).toBe('false');
     }, 30_000);
   });
 });

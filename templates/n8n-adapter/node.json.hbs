@@ -1,17 +1,17 @@
 {
   "node": "{{packageName}}.{{paramName}}",
-  "nodeVersion": "1.0",
+  "nodeVersion": "{{codexNodeVersion}}",
   "codexVersion": "1.0",
   "categories": ["Utility"],
   "resources": {
     "credentialDocumentation": [
       {
-        "url": "{{sourceRepoUrl}}?tab=readme-ov-file#credentials"
+        "url": "{{#if nodeRepoUrl}}{{nodeRepoUrl}}#credentials{{else}}{{sourceRepoUrl}}?tab=readme-ov-file#credentials{{/if}}"
       }
     ],
     "primaryDocumentation": [
       {
-        "url": "{{sourceRepoUrl}}?tab=readme-ov-file"
+        "url": "{{#if nodeRepoUrl}}{{nodeRepoUrl}}#readme{{else}}{{sourceRepoUrl}}?tab=readme-ov-file{{/if}}"
       }
     ]
   }

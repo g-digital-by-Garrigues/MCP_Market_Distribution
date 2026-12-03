@@ -14,6 +14,7 @@ import type {
   N8nRetiredOperation,
 } from './types.js';
 import { loadRetiredOperations, RetiredOperationsError } from './retired-operations.js';
+import { loadN8nMirrorRepoUrl } from './n8n-mirror.js';
 import { resolveMcpEntryRelPath } from '../../utils/resolve-mcp-entry.js';
 import { readEmittedEnvDefaults } from '../../utils/read-emitted-env-defaults.js';
 import { readReleaseNotes } from '../../utils/release-notes.js';
@@ -59,6 +60,12 @@ export interface BuildN8nNodeSpecInput {
    * an OLD source tree and must not find the operation it is about to record.
    */
   readonly retiredOperations?: readonly N8nRetiredOperation[];
+  /**
+   * The node's mirror repository (see n8n-mirror.ts). Defaults to the product's
+   * `n8n_mirror_repo_url` in mcp-pipeline.yaml; `null` forces "no mirror". Injected by
+   * tests.
+   */
+  readonly n8nMirrorRepoUrl?: string | null;
 }
 
 export interface BuildN8nNodeSpecResult {
@@ -68,7 +75,13 @@ export interface BuildN8nNodeSpecResult {
 }
 
 export class BuildN8nNodeSpecError extends Error {
-  readonly stage: 'tools_list' | 'server_json' | 'distribution_config' | 'launch' | 'retired_operations';
+  readonly stage:
+    | 'tools_list'
+    | 'server_json'
+    | 'distribution_config'
+    | 'launch'
+    | 'retired_operations'
+    | 'node_repository';
   constructor(stage: BuildN8nNodeSpecError['stage'], message: string) {
     super(message);
     this.name = 'BuildN8nNodeSpecError';
@@ -1388,6 +1401,16 @@ export async function buildN8nNodeSpec(
   const credentialClassName = `${className}${credSuffix}`;
   const credentialParamName = `${paramName}${credSuffix}`;
 
+  let nodeRepoUrl: string | undefined;
+  try {
+    nodeRepoUrl =
+      input.n8nMirrorRepoUrl === undefined
+        ? await loadN8nMirrorRepoUrl(input.repoRoot, input.mcpName)
+        : (input.n8nMirrorRepoUrl ?? undefined);
+  } catch (err) {
+    throw new BuildN8nNodeSpecError('distribution_config', (err as Error).message);
+  }
+
   const rawMcpPkgName = distribution.npm_package_name;
   const fullMcpPackageName = rawMcpPkgName.startsWith('@')
     ? rawMcpPkgName
@@ -1415,6 +1438,7 @@ export async function buildN8nNodeSpec(
     credentialClassName,
     credentialParamName,
     sourceRepoUrl: resolveRepoUrl(distribution, server),
+    ...(nodeRepoUrl ? { nodeRepoUrl } : {}),
     // Where a user gets credentials: the credential's documentationUrl and the README's
     // "Need credentials?" line. DECLARED by generation as `.distribution.yaml`
     // #credential_help_url (required by the schema). It used to be the first URL found in

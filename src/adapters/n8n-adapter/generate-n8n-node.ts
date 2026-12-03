@@ -127,8 +127,47 @@ export interface GenerateN8nNodeOptions {
    * displayName instead of the generic-box default.
    */
   sourceLogoAbsPath?: string;
+  /**
+   * Absolute path to the source MCP's LICENSE. Written into the tree only for a node
+   * with its own repository (`spec.nodeRepoUrl`), where the README's licence link has
+   * to resolve at the repository root.
+   */
+  sourceLicenseAbsPath?: string;
   /** Optional: clear the output dir first. Defaults to true. */
   clean?: boolean;
+}
+
+const MIRROR_TEMPLATES_DIR = path.join(TEMPLATES_DIR, 'mirror');
+
+/**
+ * What a repository needs at its root and a folder inside another repository does
+ * not: the licence, the lint configuration n8n's CLI demands byte for byte in strict
+ * mode, an ignore file, and the two workflows. They are part of the generated tree —
+ * so they also sit, inert, in the MCP repo's `n8n-node/` — because the mirror is
+ * defined as an exact copy of that folder. Anything the mirror had on top of it
+ * would be a difference nobody generated and nothing checks.
+ */
+async function mirrorOnlyFiles(
+  spec: N8nNodeSpec,
+  sourceLicenseAbsPath: string | undefined,
+): Promise<Array<{ rel: string; content: string }>> {
+  const read = (name: string): Promise<string> => fs.readFile(path.join(MIRROR_TEMPLATES_DIR, name), 'utf8');
+  registerHelpers();
+  const publishWorkflow = Handlebars.compile(await read('publish.yml.hbs'), { noEscape: true });
+  const files = [
+    { rel: 'eslint.config.mjs', content: await read('eslint.config.mjs') },
+    { rel: '.gitignore', content: await read('gitignore') },
+    { rel: '.github/workflows/ci.yml', content: await read('ci.yml') },
+    { rel: '.github/workflows/publish.yml', content: publishWorkflow(spec) },
+  ];
+  if (sourceLicenseAbsPath) {
+    try {
+      files.push({ rel: 'LICENSE', content: await fs.readFile(sourceLicenseAbsPath, 'utf8') });
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err;
+    }
+  }
+  return files;
 }
 
 export interface GenerateN8nNodeResult {
@@ -152,7 +191,10 @@ export async function generateN8nNode(opts: GenerateN8nNodeOptions): Promise<Gen
   const writes: Array<{ rel: string; content: string }> = [
     { rel: 'package.json', content: tpl.packageJson(spec) },
     { rel: 'tsconfig.json', content: tpl.tsconfig(spec) },
-    { rel: 'tsup.config.ts', content: tpl.tsupConfig(spec) },
+    // A node with its own repository is built with n8n's CLI, as n8n-nodes-starter
+    // is: n8n's lint, run over a whole repository, reads tsup.config.ts as two
+    // hardcoded secrets (its `entry` map) and fails.
+    ...(spec.nodeRepoUrl ? [] : [{ rel: 'tsup.config.ts', content: tpl.tsupConfig(spec) }]),
     { rel: 'README.md', content: tpl.readme(spec) },
     { rel: 'index.ts', content: tpl.index(spec) },
     {
@@ -165,8 +207,9 @@ export async function generateN8nNode(opts: GenerateN8nNodeOptions): Promise<Gen
     },
     {
       rel: path.posix.join('nodes', spec.className, `${spec.className}.node.json`),
-      content: tpl.nodeJson(spec),
+      content: tpl.nodeJson(nodeContext),
     },
+    ...(spec.nodeRepoUrl ? await mirrorOnlyFiles(spec, opts.sourceLicenseAbsPath) : []),
   ];
 
   // Sorted so the `filesWritten` output is deterministic regardless of
@@ -228,8 +271,22 @@ export async function generateN8nNode(opts: GenerateN8nNodeOptions): Promise<Gen
  * Files copied: all .ts, .json (non-dist), and source assets.
  * Files excluded: dist/, node_modules/, *.js, .spec.json.
  */
-export async function copyN8nNodeSource(outputDir: string, packageDir: string): Promise<void> {
+export async function copyN8nNodeSource(
+  outputDir: string,
+  packageDir: string,
+  opts: { preserve?: readonly string[] } = {},
+): Promise<void> {
   const targetDir = path.join(packageDir, 'n8n-node');
+  // Files the generator does not produce but the folder keeps across regenerations
+  // — the lockfile of a node with its own repository, written by `/prep-mcp`.
+  const preserved: Array<{ rel: string; content: Buffer }> = [];
+  for (const rel of opts.preserve ?? []) {
+    try {
+      preserved.push({ rel, content: await fs.readFile(path.join(targetDir, rel)) });
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err;
+    }
+  }
   await fs.rm(targetDir, { recursive: true, force: true });
   await fs.mkdir(targetDir, { recursive: true });
 
@@ -245,9 +302,14 @@ export async function copyN8nNodeSource(outputDir: string, packageDir: string): 
         await fs.mkdir(destPath, { recursive: true });
         await copyDir(srcPath, destPath);
       } else if (entry.isFile()) {
-        // Copy TypeScript source, JSON config, and asset files — not compiled JS/maps
+        // Copy TypeScript source, JSON config, and asset files — not compiled JS/maps.
+        // Plus the root files of a node with its own repository (licence, ignore
+        // file, lint configuration, workflows): everything the generator writes is
+        // source, and only what it does not write is left out (a dry-run tarball).
         const ext = path.extname(entry.name);
-        if (['.ts', '.json', '.png', '.svg', '.md'].includes(ext) && !entry.name.endsWith('.js')) {
+        const isSource = ['.ts', '.json', '.png', '.svg', '.md', '.mjs', '.yml'].includes(ext);
+        const isRootFile = entry.name === 'LICENSE' || entry.name === '.gitignore';
+        if ((isSource || isRootFile) && !entry.name.endsWith('.js')) {
           await fs.copyFile(srcPath, destPath);
         }
       }
@@ -255,4 +317,7 @@ export async function copyN8nNodeSource(outputDir: string, packageDir: string): 
   }
 
   await copyDir(outputDir, targetDir);
+  for (const { rel, content } of preserved) {
+    await fs.writeFile(path.join(targetDir, rel), content);
+  }
 }

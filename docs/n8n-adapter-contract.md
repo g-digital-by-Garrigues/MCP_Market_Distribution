@@ -103,6 +103,36 @@ The snapshot is taken with the adapter as it is today over the old source tree �
 
 If it is **not** intended — a tool lost its `// Sourced from operation:` / `// n8n-http:` header by accident — the fix is in generation, not here.
 
+## The node's own repository
+
+n8n's review of GoCertius 2.1.2 (2026-12-03), once the versioning was accepted:
+
+> [MEDIUM] Node package lives in a subdirectory of a multi-purpose repository. The node is published from n8n-node/ inside a repository whose root is a separate MCP server project. Our verification tooling expects each published package to have its own dedicated repository laid out like n8n-nodes-starter.
+
+**The node's code stays where it is generated** — `n8n-node/` in the MCP source repo. What moves is where the package is *published from*. n8n reaches a package's source through its npm provenance, and provenance names the repository whose workflow ran `npm publish`; its scanner recognises `github.com` only. So a product can declare a mirror repository, `n8n_mirror_repo_url` in `mcp-pipeline.yaml`, and then:
+
+- **The mirror is an exact copy of the folder, never edited.** `sync-n8n-mirror.ts` writes it from `n8n-node/`. Everything the mirror needs at its root — licence, `eslint.config.mjs`, `.gitignore`, the two workflows, `package-lock.json` — is therefore part of the generated tree and also sits, inert, in the MCP repo's folder. A file the mirror had on top of the folder would be a difference nobody generated and nothing checks (`n8n-mirror.ts#compareTrees`).
+- **Only the mirror publishes the node.** The run is told who started it: from the mirror, the node and nothing else; from anywhere else, everything but the node (`n8n-mirror.ts#applyMirrorRouting`). A dry-run from anywhere still runs the node's gates.
+- **The publish refuses to run on a mirror that is not the folder.** It rebuilds the node from the MCP source at the same version and compares it with the mirror at the commit being released, byte for byte, before any gate (`sync-n8n-mirror.ts#--verify`).
+- **The tree is laid out and built like n8n-nodes-starter**: `repository.url` is the mirror, with no `directory`; `npm run build` and `npm run lint` are n8n's CLI. That is not cosmetic: n8n's lint, run over a whole repository, reads `tsup.config.ts` as two hardcoded secrets and fails, and in strict mode it demands the default `eslint.config.mjs` byte for byte.
+- **The lockfile is written by `/prep-mcp`, with npm 11 or later, from a real install.** A lockfile npm 10 writes for this tree is refused by npm 10's own `npm ci`, and so is one written with `--package-lock-only`. Every other build keeps the lockfile and checks it still names this version (`run-adapter-build.ts#ensureNodeLockfile`).
+
+A product without `n8n_mirror_repo_url` is rendered and published exactly as before.
+
+**Releasing a product whose node has a mirror** — two tags, in this order:
+
+```bash
+# 1. The MCP repo, as always: bump, release note, /prep-mcp, PR, merge, tag.
+#    Its run publishes the server everywhere and says it is leaving the node out.
+
+# 2. The mirror, from a checkout of it (pipeline root, MCP clone at the released commit):
+pnpm tsx src/adapters/n8n-adapter/sync-n8n-mirror.ts <mcp> <mirror checkout>
+#    review the diff, PR, merge — the mirror's CI runs `npm ci`, lint and build —
+#    then tag v<version> on its main. That run rebuilds, compares, gates and publishes.
+```
+
+The MCP tag must exist first: the mirror's run clones the MCP source at `v<version>`. On npm, the mirror repository and its `publish.yml` must be a trusted publisher of the node package **before** the mirror is tagged; a new trusted publisher expires if it does not publish within two days. A package can have several, so the old one (the MCP repo) can stay until the first publish from the mirror has succeeded.
+
 **What this does not cover.** The check compares operations and node versions. It does not compare a dropdown's *default*: the default operation of a resource is its first entry alphabetically, so adding an operation that sorts first moves it, and n8n does not store a parameter left at its default. EAD Enterprise Suite's Evidence resource moved from `large_evidence_upload_complete` (2.0.0) to `large_evidence_upload_cancel` (2.1.0) that way. Open.
 
 ## Which scanner version the `official_linter` gate runs
