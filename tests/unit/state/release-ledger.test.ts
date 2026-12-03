@@ -222,6 +222,20 @@ describe('resolveRunTargets', () => {
     expect(resolveRunTargets(published(), 'docker-hub', 'both')).toEqual(['docker-hub']);
   });
 
+  // The regression sweep is a dry-run of each product at the version its main declares —
+  // normally a published one. With the ledger consulted, it skipped the n8n target and,
+  // with it, the node's generation and its three gates: no pipeline change was being
+  // tried on any node, and the sweep was green (found 2026-12-03, PR #277).
+  it('a dry-run rehearses every target, published or not', () => {
+    const all = [...resolveRunTargets(emptyLedger('gocertius', '2.1.1', NOW))].sort();
+    expect([...resolveRunTargets(published(), 'all', 'both', true)].sort()).toEqual(all);
+    expect(resolveRunTargets(published(), 'all', 'both', true)).toContain('n8n');
+    expect([...resolveRunTargets(published(), 'all', 'b', true)].sort()).toEqual(['make-rom', 'n8n']);
+    // What a dry-run was asked not to do, it still does not do.
+    expect(resolveRunTargets(published(), 'gate', 'both', true)).toEqual([]);
+    expect(resolveRunTargets(published(), 'docker-hub', 'both', true)).toEqual(['docker-hub']);
+  });
+
   it('step=gate fires no publisher; a track narrows the broad re-run', () => {
     expect(resolveRunTargets(published(), 'gate', 'both')).toEqual([]);
     expect(resolveRunTargets(published(), 'all', 'b')).toEqual(['make-rom']);

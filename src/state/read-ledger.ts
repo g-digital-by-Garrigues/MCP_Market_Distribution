@@ -118,9 +118,10 @@ async function main(): Promise<number> {
   // expression) sidesteps the GH Actions footgun where `a && '' || b`
   // evaluates to `b` because '' is falsy (caught in run 25853475366,
   // where every target ended up skipped because filter=['all']).
-  // An explicit single target runs even if the ledger recorded it as done —
-  // see resolveRunTargets.
-  const runSet = new Set(resolveRunTargets(ledger, retryStep, retryTrack));
+  // An explicit single target runs even if the ledger recorded it as done, and a
+  // dry-run rehearses every target whatever the ledger says — see resolveRunTargets.
+  const dryRun = process.env.DRY_RUN === 'true';
+  const runSet = new Set(resolveRunTargets(ledger, retryStep, retryTrack, dryRun));
 
   // Read the per-MCP skip_targets list from the MCP repo's
   // .distribution.yaml (cloned by checkout-mcp-source) and remove
@@ -163,7 +164,7 @@ async function main(): Promise<number> {
   const { callerIsMirror } = applyMirrorRouting(runSet, {
     mirrorRepoUrl,
     callerRepository: process.env.GITHUB_REPOSITORY?.trim(),
-    dryRun: process.env.DRY_RUN === 'true',
+    dryRun,
   });
   if (nodeWasDue && !runSet.has('n8n')) {
     // Said out loud: an operator who dispatches `step=n8n` from the MCP repo out of

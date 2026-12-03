@@ -124,18 +124,26 @@ export function targetsToRun(
  *   silently become a no-op. `skip_targets` still wins — the caller applies it after.
  * - `step=all|publish|''`, optionally narrowed by `track=a|b` → every target in scope
  *   that the ledger has not recorded as succeeded/skipped.
+ * - On a dry-run the ledger narrows nothing. A dry-run publishes nothing, so "already
+ *   published" is no reason to leave a target out of the rehearsal — and the n8n
+ *   target carries the node's generation and its three gates with it. The regression
+ *   sweep is a dry-run of each product at the version its `main` declares, which is
+ *   normally a published one: from the day the ledger started recording successes
+ *   (2026-11-28) the sweep stopped building any node at all, and stayed green.
  */
 export function resolveRunTargets(
   ledger: ReleaseLedger,
   retryStep?: string,
   retryTrack?: string,
+  dryRun = false,
 ): readonly string[] {
   const PHASE_KEYWORDS = new Set(['gate', 'publish', 'all']);
   if (retryStep === 'gate') return [];
   if (retryStep && !PHASE_KEYWORDS.has(retryStep)) return [retryStep];
-  if (retryTrack === 'a') return targetsToRun(ledger, TRACK_A_TARGET_IDS);
-  if (retryTrack === 'b') return targetsToRun(ledger, TRACK_B_TARGET_IDS);
-  return targetsToRun(ledger);
+  const history: ReleaseLedger = dryRun ? { ...ledger, targets: {} } : ledger;
+  if (retryTrack === 'a') return targetsToRun(history, TRACK_A_TARGET_IDS);
+  if (retryTrack === 'b') return targetsToRun(history, TRACK_B_TARGET_IDS);
+  return targetsToRun(history);
 }
 
 export { emptyLedger };

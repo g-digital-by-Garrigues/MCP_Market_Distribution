@@ -114,6 +114,31 @@ describe('publishN8n', () => {
     });
   });
 
+  // See publish-npm.test.ts: npm refuses an existing version on --dry-run too, and the
+  // regression sweep rehearses published versions.
+  it('dry-run of a node version that is already on npm → status="skipped", not a failure', async () => {
+    await withGeneratedAdapterDir(async (packageDir) => {
+      const refused = 'npm error You cannot publish over the previously published versions: 1.0.0.\n';
+      for (const [dryRun, expected] of [
+        [true, 'skipped'],
+        [false, 'failed'], // a real publish refused for the same reason still fails
+      ] as const) {
+        const probeExec = fakeProbe([{ stdout: '', stderr: 'E404', exitCode: 1 }]); // the probe missed it
+        const { exec } = fakeExec([
+          { exitCode: 0 }, // install
+          { exitCode: 0 }, // build
+          { exitCode: 1, stderr: refused }, // publish
+        ]);
+        const output = await publishN8n(
+          { mcp_name: 'ead-factory', version: '1.0.0', pipeline_run_id: 'run-9', dry_run: dryRun, package_dir: packageDir },
+          { exec, probeExec, logger: silentLogger, env: { NPM_TOKEN: 'tok' } },
+        );
+        expect(output.status).toBe(expected);
+        if (dryRun) expect(output.version_published).toBe('1.0.0');
+      }
+    });
+  });
+
   it("dry_run=true → adds --dry-run to npm publish + url is placeholder", async () => {
     await withGeneratedAdapterDir(async (packageDir) => {
       const probeExec = fakeProbe([{ stdout: '', stderr: 'E404', exitCode: 1 }]);
