@@ -5,14 +5,15 @@ How to move a product's n8n connector to the "mirror" model, and release it. Wri
 [`docs/n8n-adapter-contract.md`](../n8n-adapter-contract.md) → "Node versions" and
 "The node's own repository"; this is the procedure.
 
-**Status.** GoCertius: done, 2.1.3 published from
-`g-digital-by-Garrigues/n8n-nodes-gocertius`, waiting for n8n's review (still unanswered
-on 2026-12-14; n8n's public catalogue lists 2.0.0). EAD Enterprise Suite: **in progress**
-— Hugo decided on 2026-12-14 not to wait for that review any longer, because generation
-has changes pending that add and change tools and they should not ride the first release
-from a new repository. Step 1 is this PR. EAD Factory: **after the Suite, not in
-parallel.** n8n picks up a new npm version by itself: there is nothing to submit or
-announce.
+**Status.** GoCertius: done, 2.1.3 published on 2026-12-03 from
+`g-digital-by-Garrigues/n8n-nodes-gocertius`. EAD Enterprise Suite: done, 2.1.2 published
+on 2026-12-14 from `g-digital-by-Garrigues/n8n-nodes-ead-enterprise-suite` — Hugo decided
+that day not to wait for n8n's review of GoCertius any longer, because generation has
+changes pending that add and change tools and they should not ride the first release from
+a new repository. Both are waiting for n8n's review (on 2026-12-14 its public catalogue
+still lists 2.0.0 for both). EAD Factory: **next, 1.5.1.** After it, generation's version
+for the three products. n8n picks up a new npm version by itself: there is nothing to
+submit or announce.
 
 ## What the model is, in five lines
 
@@ -118,8 +119,10 @@ gh workflow run publish.yml -R g-digital-by-Garrigues/<mirror> -f version=<versi
 ```
 
 Green, and in it: "Track A — Layer 3" success (the Docker Hub secrets reach the mirror),
-"Verify the node's repository holds exactly what is about to be published" success, and
-"Publish n8n community node" success. Everything of the server is skipped. Do not go on
+"Verify the node's repository holds exactly what is about to be published" success (a
+step of the job "Generate n8n adapter tree (Track B)": its log says "The mirror holds
+exactly the node that is about to be published."), and "Publish n8n community node"
+success, with `"dry_run":true` in its result line. Everything of the server is skipped. Do not go on
 with anything else.
 
 ### 6. npm — Hugo, right before publishing
@@ -167,6 +170,8 @@ keeps its retired operations and reads "node version 1 (Latest version: 2)"; a n
 from the panel is version 2 and does not offer them.
 
 ## What you will find (dry run of 2026-12-03, sources at Suite 2.1.1 / EAD Factory 1.5.0)
+
+The Suite's part below is done (2.1.2); it stays as the record of what was reworded.
 
 Both products already have their retired operations recorded, and both compile with
 n8n's CLI. Texts that mention MCP and need a `wording` entry or a rewrite:
