@@ -242,10 +242,16 @@ had not worked from n8n since it was added, and it was the rewording that found 
   with `400 Invalid config schema: cannot have more than 20 properties`: the pipeline
   sends every variable the server declares (24), and the other two send 19. It is why
   every MCP-repo tag run of step 7 ends red.
-- On EAD Factory's INT environment, adding a recipient to a notice answers "Your request
-  is invalid or could not be processed by the service" — with the node published as
-  1.5.0 and with 1.5.1, same input; it worked on 2026-11-28. The platform's, not the
-  node's; nobody has been told yet.
+- **A test that is not repeatable, read as a platform fault** (2026-12-14). The saved
+  workflow `testEfNotif150` uses a fixed request ID and adds the same recipient each
+  time. The notice service refuses a recipient the request already holds
+  (`NotificationWrongRecipientsByRequestIdException`), n8n shows its generic 4xx text
+  ("Your request is invalid or could not be processed by the service"), and it was
+  reported as "the platform's" before anyone read the service's code. It had "worked on
+  2026-11-28" because that was the first run. Nothing to fix in the node or the
+  platform; the workflow needs a fresh request ID per run, and each run of it so far
+  has left one more draft notice in that request on INT. What a user sees in that case
+  is n8n's generic text, not the service's reason — not looked into.
 
 ## Closed since this was written
 
