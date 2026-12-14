@@ -4,7 +4,7 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { BuildN8nNodeSpecError } from '../../../../src/adapters/n8n-adapter/build-node-spec.js';
-import { generateN8nNode } from '../../../../src/adapters/n8n-adapter/generate-n8n-node.js';
+import { generateN8nNode, groupByBasePrefix } from '../../../../src/adapters/n8n-adapter/generate-n8n-node.js';
 import {
   droppedFromReleasedNode,
   loadPinnedDefaults,
@@ -329,7 +329,62 @@ describe('a node with a retired operation, rendered', () => {
       operationBasePrefix: [{ operation: 'case_file_delete', prefix: '/notifications' }],
     });
     expect(node).toContain(`  'case_file_delete': 'caseFileId',`);
-    expect(node).toContain(`  'case_file_delete': '/notifications',`);
+    // The base prefix is written prefix → operations (see "the base-prefix table" below).
+    expect(node).toContain(`  '/notifications': [\n    'case_file_delete',\n  ],`);
+  });
+
+  describe('the base-prefix table', () => {
+    // n8n's lint (`@n8n/community-nodes/no-hardcoded-secrets`, an error) reads a string
+    // of 16+ characters containing a `/`, assigned to a name that looks like a
+    // credential, as a secret in the source. EAD Factory's table had exactly one such
+    // pair — 'signature_certificate_generate': '/signature-manager' — and the lint its
+    // own repository runs failed on it. The pipeline's gate did not see it: it runs an
+    // older release of n8n's rules.
+    const prefixes = [
+      { operation: 'thing_get', prefix: '/digital-trust' },
+      { operation: 'signature_certificate_generate', prefix: '/signature-manager' },
+      { operation: 'thing_list', prefix: '/digital-trust' },
+      { operation: 'api_key_rotate', prefix: '/signature-manager' },
+    ];
+
+    it('groups the operations under their prefix, in order of first appearance', () => {
+      expect(groupByBasePrefix(prefixes)).toEqual([
+        { prefix: '/digital-trust', operations: ['thing_get', 'thing_list'] },
+        { prefix: '/signature-manager', operations: ['signature_certificate_generate', 'api_key_rotate'] },
+      ]);
+      expect(groupByBasePrefix(undefined)).toEqual([]);
+    });
+
+    it('never writes an operation name next to its path as a key and a string', async () => {
+      const { node } = await render({ ...groupedSpec(), operationBasePrefix: prefixes });
+      expect(node).not.toMatch(/'[a-z_0-9]+': '\/[^']*',/);
+      expect(node).toContain(
+        [
+          'const OPERATIONS_BY_BASE_PREFIX: Record<string, readonly string[]> = {',
+          `  '/digital-trust': [`,
+          `    'thing_get',`,
+          `    'thing_list',`,
+          '  ],',
+          `  '/signature-manager': [`,
+          `    'signature_certificate_generate',`,
+          `    'api_key_rotate',`,
+          '  ],',
+          '};',
+          'const OPERATION_BASE_PREFIX: Record<string, string> = {};',
+          'for (const [prefix, operations] of Object.entries(OPERATIONS_BY_BASE_PREFIX)) {',
+          '  for (const operation of operations) OPERATION_BASE_PREFIX[operation] = prefix;',
+          '}',
+        ].join('\n'),
+      );
+      // execute() reads the same lookup it always has.
+      expect(node).toContain('${OPERATION_BASE_PREFIX[operation] ??');
+    });
+
+    it('renders the empty table it always has for a product with a single API', async () => {
+      const { node } = await render(groupedSpec());
+      expect(node).toContain('const OPERATION_BASE_PREFIX: Record<string, string> = {\n };\n');
+      expect(node).not.toContain('OPERATIONS_BY_BASE_PREFIX');
+    });
   });
 
   it('tells the reader of the README which operations are retired, and keeps them out of the live table', async () => {

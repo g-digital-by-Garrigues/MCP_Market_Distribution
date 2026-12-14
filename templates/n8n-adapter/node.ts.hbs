@@ -764,9 +764,27 @@ const OPTIONAL_DEFAULTS: Record<string, Record<string, unknown>> = {
 // Per-operation manager base-path prefix (Story 13.3 / FR53). Non-empty only for
 // multi-manager products; inserted between the credential base URL and the op path
 // so a single credential (gateway root) serves every manager.
+{{#if operationsByBasePrefix}}
+// Written manager by manager and turned into the per-operation lookup below. As
+// `'<operation>': '<prefix>'` pairs, n8n's lint (no-hardcoded-secrets) reads an
+// operation whose name contains "certificate" or "key", next to a path, as a secret.
+const OPERATIONS_BY_BASE_PREFIX: Record<string, readonly string[]> = {
+{{#each operationsByBasePrefix}}
+  '{{this.prefix}}': [
+{{#each this.operations}}
+    '{{this}}',
+{{/each}}
+  ],
+{{/each}}
+};
+const OPERATION_BASE_PREFIX: Record<string, string> = {};
+for (const [prefix, operations] of Object.entries(OPERATIONS_BY_BASE_PREFIX)) {
+  for (const operation of operations) OPERATION_BASE_PREFIX[operation] = prefix;
+}
+{{else}}
 const OPERATION_BASE_PREFIX: Record<string, string> = {
-{{#each operationBasePrefix}}  '{{this.operation}}': '{{this.prefix}}',
-{{/each}} };
+ };
+{{/if}}
 
 // Per-operation pre-flight guards (Story 13.2a tier 3 / FR52). Each entry says "this
 // field is mandatory when the server reports <driver> is X" — a condition set on a

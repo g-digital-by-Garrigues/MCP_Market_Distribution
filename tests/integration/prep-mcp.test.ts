@@ -17,9 +17,9 @@ interface Fixture {
   mcpFolder: string;
 }
 
-async function makeFixture(): Promise<Fixture> {
+async function makeFixture(mcpName: string = MCP_NAME): Promise<Fixture> {
   const repoRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'prep-mcp-'));
-  const mcpFolder = path.join(repoRoot, 'pending-to-publish', MCP_NAME);
+  const mcpFolder = path.join(repoRoot, 'pending-to-publish', mcpName);
   await fs.mkdir(mcpFolder, { recursive: true });
   await fs.mkdir(path.join(mcpFolder, '.claude', 'commands'), { recursive: true });
 
@@ -40,7 +40,7 @@ async function makeFixture(): Promise<Fixture> {
 
   // The API host is DECLARED in .distribution.yaml (api_base_url) — synthetic host only,
   // no product API host belongs in a pipeline fixture (AC6).
-  await writeTestConfig({ repoRoot, distributionOverrides: { api_base_url: 'https://api.example.test' } });
+  await writeTestConfig({ repoRoot, mcpName, distributionOverrides: { api_base_url: 'https://api.example.test' } });
 
   const sourcePkg = {
     name: '@g-digital/mcp-ead-factory',
@@ -272,8 +272,16 @@ const RESOURCES_ANNOTATIONS: Record<string, string> = {
 describe('prepMcp — the n8n adapter\'s hard-fails are not swallowed (F19)', () => {
   let fixture: Fixture;
 
+  // These tests build a node out of made-up tools, so the fixture must not carry a real
+  // product's name: what the pipeline keeps per product (its n8n wording, its retired
+  // operations) is looked up by that name and applies to whatever is built under it.
+  // Named 'ead-factory', the build stopped at EAD Factory's wording — "rewords operation
+  // 'generate_evidence', which the node no longer has" — before reaching any of the
+  // failures these tests are about.
+  const FIXTURE_MCP = 'widget-works';
+
   beforeEach(async () => {
-    fixture = await makeFixture();
+    fixture = await makeFixture(FIXTURE_MCP);
   });
   afterEach(async () => {
     await fs.rm(fixture.repoRoot, { recursive: true, force: true });
@@ -315,7 +323,7 @@ describe('prepMcp — the n8n adapter\'s hard-fails are not swallowed (F19)', ()
   }
 
   const run = () =>
-    prepMcp({ mcpName: MCP_NAME, repoRoot: fixture.repoRoot, skipCommit: true, skipTag: true });
+    prepMcp({ mcpName: FIXTURE_MCP, repoRoot: fixture.repoRoot, skipCommit: true, skipTag: true });
 
   // Story 18.1 / FR61.
   it('FAILS the bump when the emitted contract declares no auth discriminator', async () => {
@@ -358,7 +366,7 @@ describe('prepMcp — the n8n adapter\'s hard-fails are not swallowed (F19)', ()
   // bump. The stock fixture has no runnable entry point, so this is that case.
   it('still completes the bump when the source MCP cannot be launched', async () => {
     const result = await run();
-    expect(result.mcpName).toBe(MCP_NAME);
+    expect(result.mcpName).toBe(FIXTURE_MCP);
     await expect(fs.stat(path.join(fixture.mcpFolder, 'server.json'))).resolves.toBeTruthy();
     await expect(fs.stat(path.join(fixture.mcpFolder, 'n8n-node'))).rejects.toThrow();
   }, 60_000);

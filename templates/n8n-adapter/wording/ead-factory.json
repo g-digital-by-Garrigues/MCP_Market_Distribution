@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "mcp_name": "ead-factory",
+  "operations": {
+    "generate_evidence": {
+      "find": ", or for continuity with the legacy EAD-Factory-MCP integration.",
+      "replace": ", or to keep an existing workflow as it is."
+    },
+    "evidence_multipart_upload_start": {
+      "find": "this server exposes neither the per-part upload links nor the step that completes a multipart upload, so a multipart upload cannot be finished through MCP tools. For a file the server can ingest (up to MCP_FILE_MAX_BYTES), use evidence_create_sealed with a FileInput file instead.",
+      "replace": "this connector offers neither the per-part upload links nor the step that completes a multipart upload, so a multipart upload cannot be finished from n8n. For a file that fits in a single upload, register it with evidence_group_evidence_register and PUT the file to the upload URL it returns."
+    },
+    "notification_document_add": {
+      "find": "No MCP tool uploads notification attachments",
+      "replace": "No operation of this connector uploads notification attachments"
+    },
+    "notification_document_upload_url_create": {
+      "find": "No MCP tool uploads notification attachments",
+      "replace": "No operation of this connector uploads notification attachments"
+    }
+  }
+}

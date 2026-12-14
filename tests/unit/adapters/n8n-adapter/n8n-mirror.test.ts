@@ -320,7 +320,7 @@ describe('the tree of a node with its own repository', () => {
     ).rejects.toThrow(/templates\/n8n-adapter\/about\/test\.md/);
   });
 
-  it.each(['gocertius', 'ead-enterprise-suite'])(
+  it.each(['gocertius', 'ead-enterprise-suite', 'ead-factory'])(
     '%s has its front-page text, and it sells the product, not the plumbing',
     async (mcp) => {
       const about = await fs.readFile(path.join(REPO_ROOT, `templates/n8n-adapter/about/${mcp}.md`), 'utf8');
@@ -433,7 +433,7 @@ describe('the tree of a node with its own repository', () => {
 });
 
 describe('the real registry', () => {
-  it('declares a mirror for GoCertius and EAD Enterprise Suite and, until its turn comes, not for EAD Factory', async () => {
+  it('declares a mirror for each of the three products', async () => {
     const { loadN8nMirrorRepoUrl } = await import('../../../../src/adapters/n8n-adapter/n8n-mirror.js');
     expect(await loadN8nMirrorRepoUrl(REPO_ROOT, 'gocertius')).toBe(
       'https://github.com/g-digital-by-Garrigues/n8n-nodes-gocertius',
@@ -441,7 +441,9 @@ describe('the real registry', () => {
     expect(await loadN8nMirrorRepoUrl(REPO_ROOT, 'ead-enterprise-suite')).toBe(
       'https://github.com/g-digital-by-Garrigues/n8n-nodes-ead-enterprise-suite',
     );
-    expect(await loadN8nMirrorRepoUrl(REPO_ROOT, 'ead-factory')).toBeUndefined();
+    expect(await loadN8nMirrorRepoUrl(REPO_ROOT, 'ead-factory')).toBe(
+      'https://github.com/g-digital-by-Garrigues/n8n-nodes-ead-factory',
+    );
     expect(await loadN8nMirrorRepoUrl(REPO_ROOT, 'no-such-product')).toBeUndefined();
   });
 });

@@ -16,7 +16,7 @@ Then restart n8n. The node will appear in the Nodes panel under "{{displayName}}
 
 ## Using with n8n AI Agent
 
-For AI-driven automation, configure an **n8n AI Agent node** with the following system prompt. It covers all lifecycle workflows: evidence creation, certified notifications, signature processes, dossier certification{{#if hasChat}}, and certified chats{{/if}}.
+For AI-driven automation, configure an **n8n AI Agent node** with the following system prompt.{{#if agentCoverage}} It covers all lifecycle workflows: {{{agentCoverage}}}.{{/if}}
 
 {{{agentGuideBlock}}}### Quick system prompt snippet
 
@@ -26,8 +26,8 @@ Paste this into your AI Agent node's **System Message**:
 You are a Digital Trust assistant using the {{displayName}} n8n connector.
 UUID generation: generate UUID v4 for all `id` fields you must supply.
 IDs from responses: never invent path parameters — always use values returned by previous tool calls.
-Async operations: after evidence_seal, dossier_certify, signature activation{{#if hasChat}}, and chat certification{{/if}} — poll the corresponding list/status tool until the terminal state is reached before proceeding.
-File uploads: when a tool returns uploadFileUrl or url, PUT the file bytes there with a separate HTTP Request node before calling the next step.
+{{#if agentAsyncAfter}}Async operations: after {{{agentAsyncAfter}}} — poll the corresponding list/status tool until the terminal state is reached before proceeding.
+{{/if}}File uploads: when a tool returns uploadFileUrl or url, PUT the file bytes there with a separate HTTP Request node before calling the next step.
 {{{agentGuideSnippetLine}}}```
 
 ## Operations
@@ -50,11 +50,13 @@ These are no longer offered when you add the node to a workflow. A node you save
 
 ## Credentials
 
-This node requires a "{{displayName}} API" credential with the following fields:
+This node requires a "{{displayName}} {{#if (eq authStyle 'oauth2-client-credentials')}}OAuth2 {{/if}}API" credential with the following fields:
 
 | Field | Description | Required? | Secret? |
 |---|---|---|---|
 | `API Base URL` | {{#if baseUrlDescription}}{{mdCell baseUrlDescription}}{{else}}—{{/if}} | {{#if baseUrlRequired}}yes{{else}}no{{/if}} | no |
+{{#each oauth2Fields}}| `{{this.displayName}}` | {{#if this.description}}{{mdCell this.description}}{{else}}—{{/if}} | {{#if this.isRequired}}yes{{else}}no{{/if}} | {{#if this.isSecret}}yes{{else}}no{{/if}} |
+{{/each}}
 {{#each credentials}}| `{{#if ../nodeRepoUrl}}{{this.displayName}}{{else}}{{this.envName}}{{/if}}` | {{#if this.description}}{{mdCell this.description}}{{else}}—{{/if}} | {{#if this.isRequired}}yes{{else}}no{{/if}} | {{#if this.isSecret}}yes{{else}}no{{/if}} |
 {{/each}}
 {{#if credentialAcquisitionUrl}}> **Need credentials?** Sign up or log in at [{{credentialAcquisitionUrl}}]({{credentialAcquisitionUrl}}).

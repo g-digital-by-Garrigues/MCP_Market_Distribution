@@ -347,6 +347,8 @@ describe('buildN8nNodeSpec (integration with stub MCP)', () => {
       expect(spec.credentials.some((c) => c.envName === 'MCP_HTTP_HOST')).toBe(false);
       expect(spec.credentials.some((c) => c.envName === 'MCP_API_BASE_URL')).toBe(false);
       expect(spec.credentials.some((c) => c.envName.startsWith('MCP_SVC_'))).toBe(false);
+      // The OAuth2 form is documented for the OAuth2 style only.
+      expect(spec.oauth2Fields).toBeUndefined();
     } finally {
       await cleanup();
     }
@@ -387,6 +389,15 @@ describe('buildN8nNodeSpec (integration with stub MCP)', () => {
       // Epic 16: no env-derived credential props — the oAuth2Api base owns the OAuth
       // fields; the template renders only baseUrl + hidden grantType/authentication.
       expect(spec.credentials).toEqual([]);
+      // …but the README has to document the form the user fills in: the four fields of
+      // n8n's own OAuth2 credential, under n8n's labels, with what the product declares
+      // about each. The introspection URL configures the server, not the node: left out.
+      expect(spec.oauth2Fields).toEqual([
+        { displayName: 'Access Token URL', isSecret: false, isRequired: true, description: 'OAuth2 token endpoint.' },
+        { displayName: 'Client ID', isSecret: false, isRequired: true, description: 'OAuth2 client id.' },
+        { displayName: 'Client Secret', isSecret: true, isRequired: true, description: 'OAuth2 client secret.' },
+        { displayName: 'Scope', isSecret: false, isRequired: false, description: 'OAuth2 scope.' },
+      ]);
       // Epic 16: OAuth2 credentials must follow n8n's naming convention
       // (@n8n/community-nodes/cred-class-oauth2-naming) or the linter rejects them.
       expect(spec.credentialClassName).toMatch(/OAuth2Api$/);

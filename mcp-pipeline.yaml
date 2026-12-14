@@ -28,6 +28,8 @@ mcps:
   # lives in that repo's .distribution.yaml.
   ead-factory:
     repo_url: "https://github.com/g-digital-by-Garrigues/EAD-Factory-MCP"
+    # The n8n node is published from this repository, as GoCertius's is.
+    n8n_mirror_repo_url: "https://github.com/g-digital-by-Garrigues/n8n-nodes-ead-factory"
 
   # GoCertius MCP — certified evidence, dossiers, notifications, certified chats.
   gocertius:

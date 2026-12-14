@@ -11,8 +11,8 @@ on 2026-12-14 from `g-digital-by-Garrigues/n8n-nodes-ead-enterprise-suite` — H
 that day not to wait for n8n's review of GoCertius any longer, because generation has
 changes pending that add and change tools and they should not ride the first release from
 a new repository. Both are waiting for n8n's review (on 2026-12-14 its public catalogue
-still lists 2.0.0 for both). EAD Factory: **next, 1.5.1.** After it, generation's version
-for the three products. n8n picks up a new npm version by itself: there is nothing to
+still lists 2.0.0 for both). EAD Factory: **in progress, 1.5.1** — step 1 is the PR that
+adds this sentence. After it, generation's version for the three products. n8n picks up a new npm version by itself: there is nothing to
 submit or announce.
 
 ## What the model is, in five lines
@@ -195,6 +195,15 @@ n8n's CLI. Texts that mention MCP and need a `wording` entry or a rewrite:
 | `notification_document_add`, `notification_document_upload_url_create` | "No MCP tool uploads notification attachments, so this PUT is always yours." |
 | release note, n8n span | "…helper inside the MCP server that follows the platform's redirect…" |
 
+All four are in `wording/ead-factory.json` since step 1 (2026-12-14); the release note is
+rewritten in step 3. Two things the dry run had not seen came up in step 1, and both
+were the pipeline's own:
+
+- the README's AI-agent lines and its "Credentials" section were written for GoCertius
+  and the Suite — see rule 4 and "The node's own repository" in the contract;
+- n8n's current lint failed the node on `no-hardcoded-secrets` (the per-manager table),
+  with the pipeline's gate green — see "What went wrong" below.
+
 EAD Factory's node description comes from `n8n_connector_description` and is clean. Its
 credential `documentationUrl` (the lead form n8n refused) becomes the mirror's README by
 construction. Several of its texts describe what "the server" can do; in the node, check
@@ -205,6 +214,21 @@ had not worked from n8n since it was added, and it was the rewording that found 
 
 - n8n's lint reports warnings that nobody has raised (`open-ended-node-fields`,
   `operation-name-repeats-resource`). They do not fail anything.
+- **The gate's copy of n8n's lint is months old** (scanner `0.27.1`, rules `0.25.0`,
+  against n8n's `stable` `1.5.1` on 2026-12-14): it passed a node that n8n's current
+  lint fails. Refreshing it is one command and a lockfile (`pnpm update
+  @n8n/scan-community-package`, with the pnpm the CI uses), but it changes what the gate
+  says about all three products, so it wants its own PR: re-measure the three nodes and
+  a known-bad tree, and decide whether the specifier stays `latest` now that n8n's
+  `latest` tag equals `beta`. Recommended before generation's version for the three.
+- **EAD Factory's node cannot send a notice.** It prepares one (request, documents,
+  recipients), reads its status and gets its certificate, but "send" is not a single
+  REST call on that platform, so the node does not offer it. Its README says "prepare",
+  not "send"; the package description generation declares says "send certified
+  notifications". Generation's text: raise it, do not reword it here.
+- Several of EAD Factory's descriptions send the reader to tools the node does not have
+  (`evidence_create_sealed`, `signature_request_full`, "the composite tools"). They do
+  not say "MCP", so the build accepts them. Generation's text, same as above.
 
 ## Closed since this was written
 
@@ -243,6 +267,8 @@ had not worked from n8n since it was added, and it was the rewording that found 
 | A new trusted publisher does not allow `npm publish` unless ticked | Step 6 |
 | The mirror needs the Docker Hub secrets although it pushes nothing there | Step 2 |
 | Dry-runs had been skipping every gate after Layer 1 | Fixed (#274): the rehearsal of step 5 is real |
+| EAD Factory, step 1: n8n's current lint failed the node (1 error, `no-hardcoded-secrets`) while the pipeline's gate passed it | Fixed at the root — the table that tripped it is written another way. But the gate runs an old release of n8n's rules (see "Open"): **the Docker check of step 3 is the one that sees today's rules. Run it on a trial build before the PR of step 1, not only after the bump** |
+| A test fixture that borrowed a product's name started failing when that product got its wording file | A fixture built from made-up tools takes a made-up name: what the pipeline keeps per product applies to whatever is built under that name |
 
 ## Do not
 
