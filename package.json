@@ -20,7 +20,7 @@
   },
   "devDependencies": {
     "@modelcontextprotocol/sdk": "^1.30.0",
-    "@n8n/scan-community-package": "latest",
+    "@n8n/scan-community-package": "stable",
     "@types/js-yaml": "^4.0.9",
     "@types/node": "^22.10.0",
     "ajv": "^8.17.1",
@@ -37,7 +37,9 @@
   },
   "pnpm": {
     "neverBuiltDependencies": [
-      "isolated-vm"
+      "cpu-features",
+      "isolated-vm",
+      "ssh2"
     ],
     "overrides": {
       "vite": "^6.4.3",

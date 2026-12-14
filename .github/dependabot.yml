@@ -29,9 +29,11 @@ updates:
       minor-and-patch:
         update-types: [minor, patch]
     # The n8n scanner is a deliberate policy decision, not a routine bump: the gate
-    # tracks `latest`, but a new scanner version must be re-measured against a
-    # known-bad tree before it lands (see docs/n8n-adapter-contract.md, "Which scanner
-    # version the official_linter gate runs"). Dependabot must not do that by reflex.
+    # tracks n8n's `stable` tag, but a new scanner version must be re-measured against
+    # the three products and a known-bad tree before it lands (see
+    # docs/n8n-adapter-contract.md, "Which scanner version the official_linter gate
+    # runs"). Dependabot must not do that by reflex. What tells us it has fallen behind
+    # is the weekly job "n8n scanner is the one n8n ships" in regression-e2e.yml.
     ignore:
       - dependency-name: "@n8n/scan-community-package"
 

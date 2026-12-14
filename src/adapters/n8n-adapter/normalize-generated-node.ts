@@ -1,6 +1,6 @@
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
-import { SOURCE_FILE_PATTERNS_FALLBACK } from './scanner-source-file-patterns.js';
+import { loadN8nScanner, type N8nScanner } from './load-n8n-scanner.js';
 
 // Story 15.3 (Epic 15, FR60): bring generated copy in line with n8n's presentation
 // rules before the linter gate ever sees it.
@@ -40,17 +40,9 @@ export interface NormalizeResult {
  * so an un-normalized tree is caught there rather than silently shipped.
  */
 export async function normalizeGeneratedNode(nodeDir: string): Promise<NormalizeResult> {
-  let buildScanConfig: () => Promise<unknown>;
-  let sourceFilePatterns: readonly string[];
+  let scanner: N8nScanner;
   try {
-    const mod = (await import('@n8n/scan-community-package/scanner/scanner.mjs' as string)) as {
-      buildScanConfig: typeof buildScanConfig;
-      SOURCE_FILE_PATTERNS?: readonly string[];
-    };
-    buildScanConfig = mod.buildScanConfig;
-    // Absent below 0.29.x, and the dependency floats on `latest` — see the fallback's
-    // own docs. Spreading `undefined` here threw `sourceFilePatterns is not iterable`.
-    sourceFilePatterns = mod.SOURCE_FILE_PATTERNS ?? SOURCE_FILE_PATTERNS_FALLBACK;
+    scanner = await loadN8nScanner();
   } catch (err) {
     return {
       filesFixed: [],
@@ -58,6 +50,7 @@ export async function normalizeGeneratedNode(nodeDir: string): Promise<Normalize
       skippedReason: `@n8n/scan-community-package unavailable: ${(err as Error).message}`,
     };
   }
+  const { buildScanConfig, sourceFilePatterns } = scanner;
 
   const { ESLint } = (await import('eslint')) as typeof import('eslint');
   // ESLint rejects a relative cwd outright, and the pipeline passes repo-relative

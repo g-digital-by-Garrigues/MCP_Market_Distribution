@@ -84,6 +84,41 @@ permissions:
   # step on `dry_run != 'true'` rather than re-adding the permission here.
 
 jobs:
+  # Not a sweep of a product: the one thing in the pipeline that goes out of date
+  # without any change of ours. The official_linter gate lints with the n8n scanner
+  # that pnpm-lock.yaml resolved, package.json only names a dist-tag, and Dependabot is
+  # told to leave it alone (a new scanner has to be re-measured before it lands). So
+  # from July to December 2026 the gate ran rules five months old and passed a node
+  # n8n's current rules fail. This job is the alarm: red when the locked scanner is no
+  # longer the one n8n's tag points at, with the commands to refresh it.
+  #
+  # Weekly and on demand only. On a pull request it would turn every unrelated PR red
+  # the day n8n releases, and a red X that is not about the PR trains people to ignore
+  # red Xs.
+  n8n-scanner-freshness:
+    name: n8n scanner is the one n8n ships
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.0
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - name: Install pipeline dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Compare the locked scanner with n8n's tag
+        run: pnpm tsx src/ci/check-n8n-scanner-freshness.ts
+
   # Resolve each source MCP's CURRENT version straight from its repo @ main,
   # instead of a hardcoded pin. A dry-run clones the source @ main (see
   # publish.yml "Resolve MCP source repo": dry_run ⇒ REPO_REF="main"), so the

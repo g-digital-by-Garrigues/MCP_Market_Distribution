@@ -6,7 +6,12 @@ import type { ErrorReport } from '../schemas/error-report.schema.js';
 import type { N8nNodeSpec } from '../adapters/n8n-adapter/types.js';
 import { describeDropdown, nodeVersions, readReleasedNodeFacts } from '../adapters/n8n-adapter/retired-operations.js';
 import { buildNodeVersionView, dropdownDefaults, isSignInOperation } from '../adapters/n8n-adapter/version-view.js';
-import { SOURCE_FILE_PATTERNS_FALLBACK } from '../adapters/n8n-adapter/scanner-source-file-patterns.js';
+import {
+  describeN8nScanner,
+  loadN8nScanner,
+  type N8nLintResult,
+  type N8nScanner,
+} from '../adapters/n8n-adapter/load-n8n-scanner.js';
 
 // Story 5.2: Track B — Layer 1 (structural lint).
 //
@@ -805,56 +810,46 @@ async function checkOfficialLinter(
     };
   }
 
-  type AnalyzeResult = { passed: boolean; message?: string; details?: string };
-  let analyzePackage: (dir: string, filePatterns?: readonly string[]) => Promise<AnalyzeResult>;
   // Lint exactly the file set the n8n reviewers lint. Their scan resolves the
   // published package, follows its attestations back to the source repo, and lints
-  // it with SOURCE_FILE_PATTERNS — package.json plus nodes/ and credentials/.
-  // analyzePackage's DEFAULT pattern (`**/*.ts`) is broader than that and flags
-  // build tooling (tsup.config.ts) they never see, so using the default would block
-  // us on findings that cannot get us rejected. Mirror the reviewers instead.
-  let sourceFilePatterns: readonly string[] | undefined;
+  // it with SOURCE_FILE_PATTERNS — package.json plus nodes/ and credentials/. The
+  // scanner's DEFAULT pattern is broader than that and flags build tooling they never
+  // see, so using the default would block us on findings that cannot get us
+  // rejected. Mirror the reviewers instead. `loadN8nScanner` hands back their
+  // patterns at every scanner version, and knows where each version keeps its code.
+  let scanner: N8nScanner;
   try {
-    const mod = await import('@n8n/scan-community-package/scanner/scanner.mjs' as string);
-    const m = mod as {
-      analyzePackage: typeof analyzePackage;
-      SOURCE_FILE_PATTERNS?: readonly string[];
-    };
-    analyzePackage = m.analyzePackage;
-    // The dependency floats on `latest` (see package.json), so the export may or may
-    // not be there: SOURCE_FILE_PATTERNS only appears from 0.29.x. On the versions
-    // that lack it, fall back to the same literal rather than to analyzePackage's
-    // broader default — the intent is to mirror the reviewers' file set at EVERY
-    // scanner version, not only the ones that hand it to us.
-    sourceFilePatterns = m.SOURCE_FILE_PATTERNS ?? SOURCE_FILE_PATTERNS_FALLBACK;
+    scanner = await loadN8nScanner();
   } catch (err) {
     return {
       name: 'official_linter',
       passed: false,
       error: gateError('official_linter', {
         observation: `Could not load @n8n/scan-community-package: ${(err as Error).message}`,
-        cause: 'The official n8n linter is not installed, so the node could not be checked against the rules the n8n Creator Portal reviews against. This gate does not pass checks it cannot run (FR59).',
-        action: 'Install the pipeline dependencies (`pnpm install`). @n8n/scan-community-package is a declared dependency — if it is missing, the install is incomplete or the dependency was dropped.',
+        cause: 'The official n8n linter is not installed, or it changed shape in a version this pipeline does not know, so the node could not be checked against the rules the n8n Creator Portal reviews against. This gate does not pass checks it cannot run.',
+        action: 'Install the pipeline dependencies (`pnpm install`). @n8n/scan-community-package is a declared dependency — if it is missing, the install is incomplete or the dependency was dropped. If it is installed, its layout changed: teach src/adapters/n8n-adapter/load-n8n-scanner.ts the new entry point.',
       }),
     };
   }
+  // Said on every path from here on: a green check names the rules it ran, so "the
+  // gate passed" can never again mean "it passed rules n8n retired months ago".
+  const lintedWith = describeN8nScanner(scanner);
+  const inspected = `${scannableCount} source file${scannableCount === 1 ? '' : 's'}, ${lintedWith}`;
 
-  let result: AnalyzeResult;
-  // analyzePackage hands the dir to ESLint as its `cwd`, which rejects a relative
+  let result: N8nLintResult;
+  // The scanner hands the dir to ESLint as its `cwd`, which rejects a relative
   // path outright ("'cwd' must be an absolute path"). The pipeline invokes this gate
   // with a repo-relative nodeDir, so resolve before calling — every local run used an
   // absolute path and never hit it.
   const absNodeDir = path.resolve(opts.nodeDir);
   try {
-    result = sourceFilePatterns
-      ? await analyzePackage(absNodeDir, sourceFilePatterns)
-      : await analyzePackage(absNodeDir);
+    result = await scanner.lintDirectory(absNodeDir, scanner.sourceFilePatterns);
   } catch (err) {
     return {
       name: 'official_linter',
       passed: false,
       error: gateError('official_linter', {
-        observation: `@n8n/scan-community-package threw an unexpected error: ${(err as Error).message}`,
+        observation: `@n8n/scan-community-package ${scanner.version} threw an unexpected error: ${(err as Error).message}`,
         cause: 'The linter itself failed, likely a dependency or package-format issue.',
         action: 'Run @n8n/scan-community-package manually against the generated dir to diagnose.',
       }),
@@ -875,12 +870,7 @@ async function checkOfficialLinter(
     };
   }
 
-  if (result.passed)
-    return {
-      name: 'official_linter',
-      passed: true,
-      inspected: `${scannableCount} source file${scannableCount === 1 ? '' : 's'}`,
-    };
+  if (result.passed) return { name: 'official_linter', passed: true, inspected };
 
   const details = result.details ?? '';
   const found = parseLinterViolations(details);
@@ -896,11 +886,7 @@ async function checkOfficialLinter(
         `[official_linter] Passing with non-blocking findings: ${tolerated.join(', ')}\n`,
       );
     }
-    return {
-      name: 'official_linter',
-      passed: true,
-      inspected: `${scannableCount} source file${scannableCount === 1 ? '' : 's'}`,
-    };
+    return { name: 'official_linter', passed: true, inspected };
   }
 
   const counts = new Map<string, number>();
@@ -914,9 +900,9 @@ async function checkOfficialLinter(
     name: 'official_linter',
     passed: false,
     error: gateError('official_linter', {
-      observation: `@n8n/scan-community-package found ${blocking.length} blocking violation(s):\n${summary}\n\n${details.slice(0, 4000)}`,
+      observation: `@n8n/scan-community-package ${scanner.version} (${lintedWith}) found ${blocking.length} blocking violation(s):\n${summary}\n\n${details.slice(0, 4000)}`,
       cause: 'The generated n8n node breaks rules the n8n Creator Portal reviews against — it would be rejected on submission.',
-      action: 'Fix the pattern in templates/n8n-adapter/*.hbs or the spec builder so every product benefits. Reproduce with: npx @n8n/scan-community-package@latest <generated-node-dir>. A rule we consciously accept goes in LINTER_RULE_ALLOWLIST here, with a reason — never by weakening the gate.',
+      action: `Fix the pattern in templates/n8n-adapter/*.hbs or the spec builder so every product benefits. Reproduce with the version this gate ran: npx @n8n/scan-community-package@${scanner.version} ${absNodeDir} (a path must be absolute or start with ./ — a bare name is looked up on npm). A rule we consciously accept goes in LINTER_RULE_ALLOWLIST here, with a reason — never by weakening the gate.`,
     }),
   };
 }

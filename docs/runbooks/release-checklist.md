@@ -317,16 +317,16 @@ The Docker MCP Catalog, Cline Marketplace, and mcp.so submissions are open queue
 Learned the hard way on 2026-07-22, when the portal rejected `ead-factory` hours after a clean release (Story 17.4). Four rules:
 
 1. **The portal only re-runs its automated pre-check against a NEW published version.** Explaining that the previous rejection was stale does nothing; ship a bump.
-2. **Wait for the published version to be fully resolvable before submitting.** The rejection was consistent with npm's packument propagation still serving the previous version at `latest`. Verify on the *published* package, not locally:
+2. **Wait for the published version to be fully resolvable before submitting.** The rejection was consistent with npm's packument propagation still serving the previous version at `latest`. Verify on the *published* package, not locally, with n8n's own tool at the version the gate ran (`pnpm list @n8n/scan-community-package`; `1.5.1` on 2026-12-14):
 
    ```bash
-   docker run --rm -it node:22-bookworm \
-     npx @n8n/scan-community-package@0.29.1 <package-name>
-   # want: ✅ Provenance   ✅ Fetched source from …@<sha>   ✅ passed
+   docker run --rm node:24 \
+     npx -y @n8n/scan-community-package@<scanner> <package-name>@<version>
+   # want: ✅ Provenance   ✅ Fetched source from …@<sha>   ✅ passed all security checks
    ```
 
-3. **Never cite `npx @n8n/scan-community-package <package>` at `latest` as evidence about a published package.** Up to 0.28.x it globs `.ts` while our tarballs ship only compiled `.js`, so it matches nothing and prints "passed" — it did exactly that for a package with 96 real violations. Use `0.29.x`, which follows the provenance attestation back to the GitHub source and lints that.
-4. **Run the scanner in `node:22`.** On newer Node the `isolated-vm` postinstall fails under node-gyp and `npx` exits 1 **with no output at all**, which reads like a pass if you are not watching exit codes.
+3. **Always name the scanner's version.** Without one, `npx @n8n/scan-community-package <package>` runs npm's `latest`, which since the 1.x line is n8n's beta, not what it ships as stable. And never cite a version up to 0.28.x about a published package: those globbed `.ts` while our tarballs ship only compiled `.js`, matched nothing and printed "passed" — for a package with 96 real violations. From 0.29.x the tool follows the provenance attestation back to the GitHub source and lints that; from 1.x it lints the tarball's `.js` as well.
+4. **Run the scanner in a container, on a Node LTS** (`node:24` for 1.x; `node:22` was used for 0.29.x). On a newer Node the `isolated-vm` postinstall failed under node-gyp and `npx` exited 1 **with no output at all**, which reads like a pass if you are not watching exit codes.
 
 A single warning in the report does not block verification: `icon-prefer-themed-variants` was being reported when the portal **accepted** ead-factory v1.3.1.
 

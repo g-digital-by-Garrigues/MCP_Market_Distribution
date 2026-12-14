@@ -163,7 +163,9 @@ describe('Track B — Layer 1 (structural lint)', () => {
     const linter = result.checks.find((c) => c.name === 'official_linter');
     // The scanner's own contract returns passed:true when its glob matches nothing, so
     // the count is the only thing separating "clean" from "never read a file".
-    expect(linter?.inspected).toMatch(/^[1-9]\d* source files?$/);
+    // …and it names the rules it ran: a green check that passed rules n8n had retired
+    // five months earlier is how EAD Factory's node got through on 2026-12-14.
+    expect(linter?.inspected).toMatch(/^[1-9]\d* source files?, n8n rules \d+\.\d+\.\d+$/);
     expect(result.log.inspected?.official_linter).toBe(linter?.inspected);
     expect(result.log.inspected?.language).toMatch(/operations?$/);
   });
@@ -212,6 +214,34 @@ describe('Track B — Layer 1 (structural lint)', () => {
     } finally {
       await fs.rm(pngLogo, { force: true });
     }
+  });
+
+  it('BLOCKS what looks like a hardcoded secret — the rule the locked scanner did not have', async () => {
+    // The known-bad tree for every refresh of the scanner. On 2026-12-14 the lockfile
+    // still resolved n8n's rules 0.25.0, which have no `no-hardcoded-secrets`; n8n's
+    // current rules do, and they failed EAD Factory's node on a table whose key read
+    // like a credential and whose value read like a token — while this gate passed
+    // it. The line below is that table's line. If this test goes green-on-bad again,
+    // the gate is running rules older than the ones n8n reviews with.
+    const spec = sampleSpec();
+    await generateN8nNode({ spec, outputDir: nodeDir, sourceLogoAbsPath: logoPath });
+    const nodesDir = path.join(nodeDir, 'nodes');
+    const nodeFile = (await fs.readdir(nodesDir, { recursive: true })).find((f) =>
+      f.endsWith('.node.ts'),
+    );
+    expect(nodeFile).toBeDefined();
+    await fs.appendFile(
+      path.join(nodesDir, nodeFile!),
+      "\nexport const KNOWN_BAD: Record<string, string> = {\n  'signature_certificate_generate': '/signature-manager',\n};\n",
+    );
+    const result = await withProductionNodeEnv(async () => {
+      await normalizeGeneratedNode(nodeDir);
+      return runTrackBLayer1({ mcpName: 'multi-tool', nodeDir, spec });
+    });
+    const linter = result.checks.find((c) => c.name === 'official_linter');
+    expect(linter?.passed).toBe(false);
+    expect(linter?.error?.observation ?? '').toContain('@n8n/community-nodes/no-hardcoded-secrets');
+    expect(result.passed).toBe(false);
   });
 
   it('runs the official linter when handed a RELATIVE nodeDir (the pipeline always does)', async () => {

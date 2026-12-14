@@ -161,7 +161,9 @@ curl -s "https://registry.npmjs.org/-/npm/v1/attestations/@g-digital%2f<mirror>@
   | jq -r '.attestations[] | select(.predicateType=="https://slsa.dev/provenance/v1") | .bundle.dsseEnvelope.payload' \
   | base64 -d | jq '.predicate.buildDefinition | {repo: .externalParameters.workflow.repository, commit: .resolvedDependencies[0].digest.gitCommit}'
 #   repo → the mirror; commit → `git -C ../../<mirror> rev-parse v<version>^{commit}`
-docker run --rm node:24 npx -y @n8n/scan-community-package@1.5.0 @g-digital/<mirror>@<version>
+docker run --rm node:24 npx -y @n8n/scan-community-package@<scanner> @g-digital/<mirror>@<version>
+#   <scanner>: the version the gate ran — it is in the gate's evidence and in
+#   `pnpm list @n8n/scan-community-package` (1.5.1 on 2026-12-14). Without a version, npx runs n8n's beta.
 #   "Fetched source from github.com/g-digital-by-Garrigues/<mirror>@…" and "passed all security checks"
 gh workflow run publish.yml -R g-digital-by-Garrigues/<repo> -f version=<version> -f step=mcp-publisher
 #   the registry always fails the first time (it looks for the npm version before npm serves it)
@@ -215,15 +217,21 @@ had not worked from n8n since it was added, and it was the rewording that found 
 
 ## Open — raise with Hugo, do not decide
 
-- n8n's lint reports warnings that nobody has raised (`open-ended-node-fields`,
-  `operation-name-repeats-resource`). They do not fail anything.
-- **The gate's copy of n8n's lint is months old** (scanner `0.27.1`, rules `0.25.0`,
-  against n8n's `stable` `1.5.1` on 2026-12-14): it passed a node that n8n's current
-  lint fails. Refreshing it is one command and a lockfile (`pnpm update
-  @n8n/scan-community-package`, with the pnpm the CI uses), but it changes what the gate
-  says about all three products, so it wants its own PR: re-measure the three nodes and
-  a known-bad tree, and decide whether the specifier stays `latest` now that n8n's
-  `latest` tag equals `beta`. Recommended before generation's version for the three.
+- **n8n's lint reports warnings that nobody has raised.** None blocks, and n8n accepted
+  nodes that carried them. On the three nodes as published, with n8n's `stable` rules
+  (GoCertius / Suite / EAD Factory): `open-ended-node-fields` 67 / 62 / 40 (an optional
+  JSON field), `operation-name-repeats-resource` 30 / 35 / 0 ("Create Evidence" under
+  the resource Evidence), `credential-unnecessary-password` 1 / 1 / 0,
+  `icon-prefer-themed-variants` 1 / 1 / 1. n8n's next release adds
+  `non-required-fields-in-collection` 148 / 144 / 95 (an optional field outside
+  "Additional Fields"). All of them come from how the node is generated, so they are one
+  decision for the three products, and a rule that is a warning today can be an error
+  later: the table is in "Which scanner version the `official_linter` gate runs" in the
+  contract.
+- **The gate lints the node's source; n8n lints the source and the compiled package.**
+  Where the gate runs there is no compiled tree. The three published packages pass
+  n8n's own tool on both, so nothing is wrong today, but a rule that only fires on the
+  compiled `.js` would be seen after publishing (step 8), not before.
 - **EAD Factory's node cannot send a notice.** It prepares one (request, documents,
   recipients), reads its status and gets its certificate, but "send" is not a single
   REST call on that platform, so the node does not offer it. Its README says "prepare",
@@ -232,11 +240,19 @@ had not worked from n8n since it was added, and it was the rewording that found 
 - Several of EAD Factory's descriptions send the reader to tools the node does not have
   (`evidence_create_sealed`, `signature_request_full`, "the composite tools"). They do
   not say "MCP", so the build accepts them. Generation's text, same as above.
-- **Nobody has looked at the Suite's 2.1.2 or EAD Factory's 1.5.1 in n8n's editor.** Both
-  were validated in the local n8n from the command line (saved workflows run, and the
-  installed package declares versions 1 and 2 with the retired operations only on 1),
-  because the browser session had expired both days. The look in the editor of step 8 is
-  still owed for the two.
+- **What the look in n8n's editor found** (2026-12-14, Suite 2.1.2 and EAD Factory 1.5.1;
+  the look itself is in "Closed"). Three things, none of them a fault of these versions:
+  - the panel that lists a node's actions writes EAD Factory's as "Em assign case file
+    relationship", "Sm …", "Nm …": the operation is named "EM Assign Case
+    File Relationship", and n8n's own rule for that label, which the build applies with
+    `fix`, lower-cases everything after the first letter. The dropdown inside the node
+    shows the name as it is;
+  - several of EAD Factory's notice descriptions tell the reader to continue with
+    `notification_request_send`, which the node does not have (see the next point);
+  - the local n8n says "Package version 1.5.0" (and 2.1.1 for the other two) while
+    1.5.1, 2.1.2 and 2.1.3 are what is installed: the upgrades were done with `npm
+    install` inside the container, which n8n's own record of community packages does not
+    see. To read the installed version, look at `nodes/package.json` in the container.
 - **Smithery accepts none of the three** — pending fix, #285. GoCertius and the Suite
   get a 403 (Smithery removed updates by this path); EAD Factory is refused before that,
   with `400 Invalid config schema: cannot have more than 20 properties`: the pipeline
@@ -255,6 +271,23 @@ had not worked from n8n since it was added, and it was the rewording that found 
 
 ## Closed since this was written
 
+- **The gate's copy of n8n's lint was months old** (2026-12-14; Hugo: "actualiza la
+  versión fijada y a medir"). It ran scanner `0.27.1` (rules `0.25.0`) against n8n's
+  `stable` `1.5.1`, and passed a node n8n's current lint failed. It now follows n8n's
+  `stable` tag, says in its evidence which rules it ran, fails on the old-style table
+  that started this, and a weekly job goes red when the tag moves on. The three nodes
+  pass with 0 errors and the build generates byte for byte what it did. How it was
+  measured and how to refresh it next time: "Which scanner version the `official_linter`
+  gate runs" in the contract.
+- **The look in n8n's editor for the Suite's 2.1.2 and EAD Factory's 1.5.1** (2026-12-14),
+  owed since both were published with the browser session expired. Both are right. A
+  saved node reads "node version 1 (Latest version: 2)" and keeps its retired operation
+  in the dropdown (Suite: "Delete Case File", 5 operations under Case File; EAD Factory:
+  "NM Create Document Download Url", 8 under Notice Manager). A node added from the
+  panel is "version 2 (Latest)" and does not offer it (Suite: 90 actions, 8 resources,
+  Evidence preselects "Create Evidence"; EAD Factory: 59 actions, 7 under Notice
+  Manager). EAD Factory's credential form shows the OAuth2 fields and its "docs" link
+  opens the README's "Credentials" section; "Connection tested successfully".
 - **`session_login`** (2026-12-03; Hugo: "arregla login session"). It answered 401 from
   the node on GoCertius and on the Suite since 2.0.0, with a credential that worked for
   everything else: the node posted to its own sign-in endpoint a second time, without the
@@ -290,7 +323,7 @@ had not worked from n8n since it was added, and it was the rewording that found 
 | A new trusted publisher does not allow `npm publish` unless ticked | Step 6 |
 | The mirror needs the Docker Hub secrets although it pushes nothing there | Step 2 |
 | Dry-runs had been skipping every gate after Layer 1 | Fixed (#274): the rehearsal of step 5 is real |
-| EAD Factory, step 1: n8n's current lint failed the node (1 error, `no-hardcoded-secrets`) while the pipeline's gate passed it | Fixed at the root — the table that tripped it is written another way. But the gate runs an old release of n8n's rules (see "Open"): **the Docker check of step 3 is the one that sees today's rules. Run it on a trial build before the PR of step 1, not only after the bump** |
+| EAD Factory, step 1: n8n's current lint failed the node (1 error, `no-hardcoded-secrets`) while the pipeline's gate passed it | Fixed at the root, twice — the table that tripped it is written another way, and the gate now runs n8n's `stable` rules, with a weekly job that says when they have moved on (see "Closed"). **The Docker check of step 3 still sees what the gate cannot (a fresh install on the current LTS): run it on a trial build before the PR of step 1, not only after the bump** |
 | EAD Factory, step 7: the command that was to tag the mirror compared two commits with one `git rev-parse --short` (it takes one), stopped there, and the tag was not placed. Seen at once only because no run appeared | After each tag, read it back from the remote (`git ls-remote --tags origin v<version>`) before waiting for a run that may not exist |
 | A test fixture that borrowed a product's name started failing when that product got its wording file | A fixture built from made-up tools takes a made-up name: what the pipeline keeps per product applies to whatever is built under that name |
 
