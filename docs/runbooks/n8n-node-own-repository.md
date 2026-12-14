@@ -6,9 +6,13 @@ How to move a product's n8n connector to the "mirror" model, and release it. Wri
 "The node's own repository"; this is the procedure.
 
 **Status.** GoCertius: done, 2.1.3 published from
-`g-digital-by-Garrigues/n8n-nodes-gocertius`, waiting for n8n's review. EAD Enterprise
-Suite and EAD Factory: **not started — wait until Hugo says n8n has approved GoCertius.**
-n8n picks up a new npm version by itself: there is nothing to submit or announce.
+`g-digital-by-Garrigues/n8n-nodes-gocertius`, waiting for n8n's review (still unanswered
+on 2026-12-14; n8n's public catalogue lists 2.0.0). EAD Enterprise Suite: **in progress**
+— Hugo decided on 2026-12-14 not to wait for that review any longer, because generation
+has changes pending that add and change tools and they should not ride the first release
+from a new repository. Step 1 is this PR. EAD Factory: **after the Suite, not in
+parallel.** n8n picks up a new npm version by itself: there is nothing to submit or
+announce.
 
 ## What the model is, in five lines
 
@@ -174,6 +178,7 @@ n8n's CLI. Texts that mention MCP and need a `wording` entry or a rewrite:
 | node description | "MCP server for EAD Enterprise Suite - signatures, evidence, notifications, dossiers via AI agents." — about the server throughout: `whole` |
 | `evidence_delete` | "Irreversible from the MCP." — GoCertius: "Irreversible from this connector." |
 | `session_login` | the whole text, about the server and its `MCP_AUTH_USER_KEY` — reuse GoCertius's entry word for word: it says what the node does (see "Closed") |
+| AI-agent guide (`docs/ai-agent-system-prompt.md`) | nothing to reword, but know what it is: one guide shared with GoCertius, so the Suite's repository carries a text that names both products and describes GoCertius's certified chats, marked as such |
 | release note, n8n span | the large-evidence row ("use the EAD Enterprise Suite MCP server locally, or the web app") and the two credential rows naming `MCP_API_BASE_URL` / `MCP_AUTH_USER_KEY` |
 
 **EAD Factory** (59 operations + 1 kept on version 1, 3 resources, OAuth2 credential, no AI-agent guide)

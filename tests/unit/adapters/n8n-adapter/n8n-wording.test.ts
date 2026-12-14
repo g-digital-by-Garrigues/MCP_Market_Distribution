@@ -148,6 +148,21 @@ describe('applyN8nWording', () => {
     }
     expect(await loadN8nWording('no-such-product')).toBeNull();
   });
+
+  it('EAD Enterprise Suite has its wording on file, and says of the shared operations what GoCertius says', async () => {
+    const [suite, goc] = [await loadN8nWording('ead-enterprise-suite'), await loadN8nWording('gocertius')];
+    // Its upstream description is about the server from end to end.
+    expect(suite?.description).toEqual({
+      find: 'MCP server for EAD Enterprise Suite',
+      whole: true,
+      replace: 'EAD Enterprise Suite: signatures, evidence, notifications, dossiers.',
+    });
+    // The two products share these operations and their upstream text; one n8n wording.
+    expect(suite?.operations).toEqual(goc?.operations);
+    for (const entry of [suite!.description!, ...Object.values(suite!.operations!)]) {
+      expect(entry.replace).not.toMatch(/mcp/i);
+    }
+  });
 });
 
 describe('assertNoMcpMention', () => {
