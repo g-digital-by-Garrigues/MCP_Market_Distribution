@@ -41,6 +41,10 @@ describe('README.md.hbs — no release note (EAD Factory) adds nothing', () => {
   // from the emitted `.env.example` instead of pipeline-invented copy. Everything
   // else — the absent "Upgrading" section included — is the pre-change
   // byte stream, which is what this golden exists to hold still.
+  //
+  // Changed on purpose since (2026-12-14, EAD Factory's own repository): the AI-agent
+  // lines name only what the node has, and the credential is called what n8n calls it,
+  // "EAD Factory OAuth2 API". See readme-agent-and-credentials.test.ts.
   it('renders the golden byte-for-byte when upgradeNotes is absent', async () => {
     const golden = await fs.readFile(path.join(fixturesDir, 'no-notes-readme.golden.md'), 'utf8');
     const rendered = await renderReadme(oauth2NodeSpec());

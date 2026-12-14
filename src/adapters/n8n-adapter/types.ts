@@ -229,6 +229,20 @@ export interface N8nNodeResource {
   operations: N8nOperationSpec[];
 }
 
+/**
+ * One field of n8n's own OAuth2 credential, as the README documents it. The node's
+ * credential class adds none of these — n8n's oAuth2Api supplies the form — so a
+ * reader of the "Credentials" section would otherwise find only `API Base URL`.
+ */
+export interface N8nOAuth2Field {
+  /** The label n8n shows on the credential form (e.g. `Access Token URL`). */
+  displayName: string;
+  isSecret: boolean;
+  isRequired: boolean;
+  /** What the product declares about the setting behind this field. */
+  description?: string;
+}
+
 export interface N8nCredentialField {
   /** Env-var name as the MCP expects it (e.g., OKTA_CLIENT_ID). */
   envName: string;
@@ -297,6 +311,12 @@ export interface N8nNodeSpec {
   pinnedDefaults?: N8nPinnedDefault[];
   /** Credential-class fields derived from server.json#environmentVariables. */
   credentials: N8nCredentialField[];
+  /**
+   * 'oauth2-client-credentials' only: the fields of n8n's OAuth2 form that the user
+   * fills in, for the README. Absent for every other style, whose fields are all in
+   * `credentials`.
+   */
+  oauth2Fields?: N8nOAuth2Field[];
   /** Credential class name (always `<className>Api`). */
   credentialClassName: string;
   /** camelCase credential id used by n8n, e.g. `eadFactoryApi`. */

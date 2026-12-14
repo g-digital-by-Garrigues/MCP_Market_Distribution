@@ -163,6 +163,27 @@ describe('applyN8nWording', () => {
       expect(entry.replace).not.toMatch(/mcp/i);
     }
   });
+
+  it('EAD Factory has its wording on file: four operations, and no node description to reword', async () => {
+    const factory = await loadN8nWording('ead-factory');
+    // Its node description is the n8n text generation declares; it never named the server.
+    expect(factory?.description).toBeUndefined();
+    expect(Object.keys(factory!.operations!).sort()).toEqual([
+      'evidence_multipart_upload_start',
+      'generate_evidence',
+      'notification_document_add',
+      'notification_document_upload_url_create',
+    ]);
+    // Fragments, not whole texts: the rest of each description is what the operation does.
+    for (const entry of Object.values(factory!.operations!)) {
+      expect(entry.whole).toBeUndefined();
+      expect(entry.find).toMatch(/MCP/);
+      expect(entry.replace).not.toMatch(/mcp/i);
+    }
+    // The node has no operation that uploads bytes or finishes a multipart upload, and
+    // none called evidence_create_sealed: the n8n text must not send the user to them.
+    expect(factory!.operations!.evidence_multipart_upload_start!.replace).not.toMatch(/evidence_create_sealed|FileInput/);
+  });
 });
 
 describe('assertNoMcpMention', () => {

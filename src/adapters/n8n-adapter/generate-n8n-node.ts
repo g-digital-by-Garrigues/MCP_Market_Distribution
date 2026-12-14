@@ -160,19 +160,89 @@ const AGENT_GUIDE_REL = 'docs/ai-agent-system-prompt.md';
 const LEGACY_GUIDE_LINE = "**\u2192 Full system prompt and workflow guide:** [`@g-digital/n8n-agent-system-prompt`](https://www.npmjs.com/package/@g-digital/mcp-gocertius) \u2014 see the `docs/n8n-agent-workflows/gocertius-ead-system-prompt.md` in [MCP_Market_Distribution](https://github.com/g-digital-by-Garrigues/MCP_Market_Distribution/blob/main/docs/n8n-agent-workflows/gocertius-ead-system-prompt.md).";
 const LEGACY_GUIDE_SNIPPET_LINE = "See the full lifecycle guide at: https://github.com/g-digital-by-Garrigues/MCP_Market_Distribution/blob/main/docs/n8n-agent-workflows/gocertius-ead-system-prompt.md";
 
-/** What README.md.hbs needs beyond the spec: the opening text and the guide links. */
+/**
+ * The per-operation base prefixes, grouped by prefix in order of first appearance.
+ *
+ * node.ts.hbs writes them manager by manager and derives the per-operation lookup at
+ * load time. Written as `'<operation>': '<prefix>'` pairs they tripped n8n's lint:
+ * `@n8n/community-nodes/no-hardcoded-secrets` flags a string of 16 characters or more
+ * that contains a `/` when the name it is assigned to looks like a credential, and
+ * `'signature_certificate_generate': '/signature-manager'` is exactly that ("certificate";
+ * "key", "auth" and "token" would do it too). The rule is an error in the lint a node's
+ * own repository runs and n8n's reviewers run. Empty when the product has no prefixes:
+ * the template then renders the empty table it always has.
+ */
+export function groupByBasePrefix(
+  entries: N8nNodeSpec['operationBasePrefix'],
+): Array<{ prefix: string; operations: string[] }> {
+  const groups = new Map<string, string[]>();
+  for (const { operation, prefix } of entries ?? []) {
+    const group = groups.get(prefix);
+    if (group) group.push(operation);
+    else groups.set(prefix, [operation]);
+  }
+  return [...groups].map(([prefix, operations]) => ({ prefix, operations }));
+}
+
+/**
+ * The two README lines that tell an AI agent what the node covers, built from the
+ * operations it has. They used to be one fixed text written for GoCertius and the
+ * Suite, so EAD Factory's README promised "dossier certification" and told the agent
+ * to poll after `evidence_seal` and `dossier_certify` — operations it does not have —
+ * and never named the one of its own that is asynchronous, `evidence_group_close`.
+ * For GoCertius and the Suite the result is the text they have always carried.
+ */
+function agentLines(spec: N8nNodeSpec): { agentCoverage: string; agentAsyncAfter: string } {
+  const has = (name: string): boolean => spec.operations.some((op) => op.name === name);
+  const any = (re: RegExp): boolean => spec.operations.some((op) => re.test(op.name));
+  const withChat = (items: string[], chat: string): string => {
+    const base = items.join(', ');
+    if (!spec.hasChat) return base;
+    return base ? `${base}, and ${chat}` : chat;
+  };
+  return {
+    agentCoverage: withChat(
+      [
+        ...(any(/evidence/) ? ['evidence creation'] : []),
+        ...(any(/^notification_/) ? ['certified notifications'] : []),
+        ...(any(/signature/) ? ['signature processes'] : []),
+        ...(has('dossier_certify') ? ['dossier certification'] : []),
+      ],
+      'certified chats',
+    ),
+    agentAsyncAfter: withChat(
+      [
+        ...(has('evidence_seal') ? ['evidence_seal'] : []),
+        ...(has('evidence_group_close') ? ['evidence_group_close'] : []),
+        ...(has('dossier_certify') ? ['dossier_certify'] : []),
+        ...(has('activate_signature_request') ? ['signature activation'] : []),
+      ],
+      'chat certification',
+    ),
+  };
+}
+
+/** What README.md.hbs needs beyond the spec: the opening text, the guide links and the agent lines. */
 async function buildReadmeView(
   spec: N8nNodeSpec,
   aboutMarkdown: string | undefined,
-): Promise<{ aboutMarkdown?: string; agentGuideBlock: string; agentGuideSnippetLine: string }> {
+): Promise<{
+  aboutMarkdown?: string;
+  agentGuideBlock: string;
+  agentGuideSnippetLine: string;
+  agentCoverage: string;
+  agentAsyncAfter: string;
+}> {
   if (!spec.nodeRepoUrl) {
     return {
+      ...agentLines(spec),
       agentGuideBlock: `${LEGACY_GUIDE_LINE}\n\n`,
       agentGuideSnippetLine: `${LEGACY_GUIDE_SNIPPET_LINE}\n`,
     };
   }
   const hasGuide = AGENT_GUIDES[spec.nodeName] !== undefined;
   return {
+    ...agentLines(spec),
     aboutMarkdown: aboutMarkdown ?? (await loadAbout(spec)),
     agentGuideBlock: hasGuide
       ? `**→ Full system prompt and workflow guide:** [\`${AGENT_GUIDE_REL}\`](./${AGENT_GUIDE_REL}).\n\n`
@@ -296,7 +366,11 @@ export async function generateN8nNode(opts: GenerateN8nNodeOptions): Promise<Gen
   // The node template renders its version list and per-version dropdowns from a view
   // derived here, so the spec keeps describing WHAT the node offers and not how
   // n8n's versioning is spelled.
-  const nodeContext = { ...spec, ...buildNodeVersionView(spec) };
+  const nodeContext = {
+    ...spec,
+    ...buildNodeVersionView(spec),
+    operationsByBasePrefix: groupByBasePrefix(spec.operationBasePrefix),
+  };
 
   const writes: Array<{ rel: string; content: string }> = [
     { rel: 'package.json', content: tpl.packageJson(spec) },

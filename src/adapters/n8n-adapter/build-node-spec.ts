@@ -8,6 +8,7 @@ import { normalizeIdCasing, whetherizeBooleanDescription } from './normalize-gen
 import type {
   N8nCredentialField,
   N8nNodeSpec,
+  N8nOAuth2Field,
   N8nOperationSpec,
   N8nPreflightGuard,
   N8nProperty,
@@ -312,6 +313,40 @@ function buildCredentials(server: ServerJsonShape, authStyle: AuthStyle): N8nCre
       return field;
     });
   return envFields;
+}
+
+// What n8n's own OAuth2 credential calls each service-account setting, in the order
+// its form shows them. The labels are n8n's, not ours: they must match what the user
+// sees on the credential, or the README sends them looking for a field that is not there.
+const OAUTH2_FORM_FIELDS: ReadonlyArray<readonly [envName: string, n8nLabel: string]> = [
+  ['MCP_SVC_TOKEN_URL', 'Access Token URL'],
+  ['MCP_SVC_CLIENT_ID', 'Client ID'],
+  ['MCP_SVC_CLIENT_SECRET', 'Client Secret'],
+  ['MCP_SVC_SCOPE', 'Scope'],
+];
+
+/**
+ * The OAuth2 form fields for the README. buildCredentials() returns nothing for this
+ * style because n8n supplies the form, which left the README's "Credentials" table
+ * with `API Base URL` alone — and that section is where the credential's
+ * documentation link lands. Requiredness, secrecy and the description come from what
+ * the product declares, as for every other credential field.
+ */
+function buildOAuth2Fields(server: ServerJsonShape, authStyle: AuthStyle): N8nOAuth2Field[] {
+  if (authStyle !== 'oauth2-client-credentials') return [];
+  const declared = new Map(
+    (server.packages?.[0]?.environmentVariables ?? []).map((v) => [v.name, v]),
+  );
+  return OAUTH2_FORM_FIELDS.filter(([envName]) => declared.has(envName)).map(([envName, displayName]) => {
+    const v = declared.get(envName)!;
+    const field: N8nOAuth2Field = {
+      displayName,
+      isSecret: v.isSecret === true || SECRET_ENV_SUFFIX_RE.test(envName),
+      isRequired: v.isRequired === true,
+    };
+    if (v.description) field.description = v.description;
+    return field;
+  });
 }
 
 // Story 12.2 (Epic 12): REST-direct architecture per ADR 0008.
@@ -1408,6 +1443,7 @@ export async function buildN8nNodeSpec(
 
   const authStyle = detectAuthStyle(server);
   const credentials = buildCredentials(server, authStyle);
+  const oauth2Fields = buildOAuth2Fields(server, authStyle);
   // Story 18.5: shared with the install-block generator. Read from the DECLARED
   // `.distribution.yaml#api_base_url` (it replaced a regex over session_login.ts).
   // `?? ''` preserves N8nNodeSpec's documented contract (types.ts: '' when nothing is
@@ -1488,6 +1524,7 @@ export async function buildN8nNodeSpec(
     ...(retiredOperations.length > 0 ? { retiredOperations: [...retiredOperations] } : {}),
     ...(pinnedDefaults.length > 0 ? { pinnedDefaults: [...pinnedDefaults] } : {}),
     credentials,
+    ...(oauth2Fields.length > 0 ? { oauth2Fields } : {}),
     credentialClassName,
     credentialParamName,
     sourceRepoUrl: resolveRepoUrl(distribution, server),
