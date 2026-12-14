@@ -5,15 +5,17 @@ How to move a product's n8n connector to the "mirror" model, and release it. Wri
 [`docs/n8n-adapter-contract.md`](../n8n-adapter-contract.md) → "Node versions" and
 "The node's own repository"; this is the procedure.
 
-**Status.** GoCertius: done, 2.1.3 published on 2026-12-03 from
-`g-digital-by-Garrigues/n8n-nodes-gocertius`. EAD Enterprise Suite: done, 2.1.2 published
-on 2026-12-14 from `g-digital-by-Garrigues/n8n-nodes-ead-enterprise-suite` — Hugo decided
-that day not to wait for n8n's review of GoCertius any longer, because generation has
-changes pending that add and change tools and they should not ride the first release from
-a new repository. Both are waiting for n8n's review (on 2026-12-14 its public catalogue
-still lists 2.0.0 for both). EAD Factory: **in progress, 1.5.1** — step 1 is the PR that
-adds this sentence. After it, generation's version for the three products. n8n picks up a new npm version by itself: there is nothing to
-submit or announce.
+**Status.** The three products are done: each node is published from its own repository.
+GoCertius 2.1.3 on 2026-12-03 from `g-digital-by-Garrigues/n8n-nodes-gocertius`; EAD
+Enterprise Suite 2.1.2 and EAD Factory 1.5.1 on 2026-12-14, from
+`g-digital-by-Garrigues/n8n-nodes-ead-enterprise-suite` and
+`g-digital-by-Garrigues/n8n-nodes-ead-factory`. Hugo decided on 2026-12-14 not to wait
+for n8n's review of GoCertius before doing the other two, because generation has changes
+pending that add and change tools and they should not ride the first release from a new
+repository. The three are waiting for n8n's review: on 2026-12-14 its public catalogue
+still lists 2.0.0, 2.0.0 and 1.4.0. Next: generation's version for the three products.
+n8n picks up a new npm version by itself: there is nothing to submit or announce — but
+see "Open" for EAD Factory.
 
 ## What the model is, in five lines
 
@@ -36,11 +38,11 @@ submit or announce.
 
 ## Steps, per product
 
-`<mcp>` is `ead-enterprise-suite` or `ead-factory`; `<mirror>` is
-`n8n-nodes-ead-enterprise-suite` or `n8n-nodes-ead-factory`; `<repo>` is
-`EAD_Enterprise_Suite_MCP` or `EAD-Factory-MCP`. Commands run from the pipeline root
-unless a directory is named. Next versions: Suite **2.1.2**, EAD Factory **1.5.1** (patch:
-the server does not change).
+Kept as the procedure for a fourth product, and as the record of how the three were
+done. `<mcp>` is the product's name in `mcp-pipeline.yaml` (`ead-factory`); `<mirror>` is
+its node's repository (`n8n-nodes-ead-factory`); `<repo>` is its MCP repository
+(`EAD-Factory-MCP`). Commands run from the pipeline root unless a directory is named.
+When the server does not change, the version is a patch (Suite 2.1.2, EAD Factory 1.5.1).
 
 ### 1. Pipeline PR — merge it first
 
@@ -229,6 +231,23 @@ had not worked from n8n since it was added, and it was the rewording that found 
 - Several of EAD Factory's descriptions send the reader to tools the node does not have
   (`evidence_create_sealed`, `signature_request_full`, "the composite tools"). They do
   not say "MCP", so the build accepts them. Generation's text, same as above.
+- **Nobody has looked at the Suite's 2.1.2 or EAD Factory's 1.5.1 in n8n's editor.** Both
+  were validated in the local n8n from the command line (saved workflows run, and the
+  installed package declares versions 1 and 2 with the retired operations only on 1),
+  because the browser session had expired both days. The look in the editor of step 8 is
+  still owed for the two.
+- **Does n8n need to be told about EAD Factory?** The rule above (n8n notices a new npm
+  version by itself) is Hugo's, from GoCertius and the Suite. For EAD Factory, n8n's
+  message of September said the opposite ("let us know and we will re-review"). Nobody
+  has checked what December's message says for it. If the catalogue has not moved for
+  EAD Factory when it moves for the other two, that is the first thing to look at.
+- **Smithery fails for a different reason on EAD Factory**: `400 Invalid config schema:
+  cannot have more than 20 properties` (1.5.0 and 1.5.1), where the other two get a 403.
+  So for EAD Factory it would keep failing even with Smithery's access restored.
+- On EAD Factory's INT environment, adding a recipient to a notice answers "Your request
+  is invalid or could not be processed by the service" — with the node published as
+  1.5.0 and with 1.5.1, same input; it worked on 2026-11-28. The platform's, not the
+  node's; nobody has been told yet.
 
 ## Closed since this was written
 
@@ -268,6 +287,7 @@ had not worked from n8n since it was added, and it was the rewording that found 
 | The mirror needs the Docker Hub secrets although it pushes nothing there | Step 2 |
 | Dry-runs had been skipping every gate after Layer 1 | Fixed (#274): the rehearsal of step 5 is real |
 | EAD Factory, step 1: n8n's current lint failed the node (1 error, `no-hardcoded-secrets`) while the pipeline's gate passed it | Fixed at the root — the table that tripped it is written another way. But the gate runs an old release of n8n's rules (see "Open"): **the Docker check of step 3 is the one that sees today's rules. Run it on a trial build before the PR of step 1, not only after the bump** |
+| EAD Factory, step 7: the command that was to tag the mirror compared two commits with one `git rev-parse --short` (it takes one), stopped there, and the tag was not placed. Seen at once only because no run appeared | After each tag, read it back from the remote (`git ls-remote --tags origin v<version>`) before waiting for a run that may not exist |
 | A test fixture that borrowed a product's name started failing when that product got its wording file | A fixture built from made-up tools takes a made-up name: what the pipeline keeps per product applies to whatever is built under that name |
 
 ## Do not
