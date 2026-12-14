@@ -14,8 +14,9 @@ for n8n's review of GoCertius before doing the other two, because generation has
 pending that add and change tools and they should not ride the first release from a new
 repository. The three are waiting for n8n's review: on 2026-12-14 its public catalogue
 still lists 2.0.0, 2.0.0 and 1.4.0. Next: generation's version for the three products.
-n8n picks up a new npm version by itself: there is nothing to submit or announce — but
-see "Open" for EAD Factory.
+n8n picks up a new npm version by itself: there is nothing to submit or announce, for
+EAD Factory either (Hugo, 2026-12-14, asked because n8n's message of September had said
+"let us know and we will re-review").
 
 ## What the model is, in five lines
 
@@ -236,14 +237,11 @@ had not worked from n8n since it was added, and it was the rewording that found 
   installed package declares versions 1 and 2 with the retired operations only on 1),
   because the browser session had expired both days. The look in the editor of step 8 is
   still owed for the two.
-- **Does n8n need to be told about EAD Factory?** The rule above (n8n notices a new npm
-  version by itself) is Hugo's, from GoCertius and the Suite. For EAD Factory, n8n's
-  message of September said the opposite ("let us know and we will re-review"). Nobody
-  has checked what December's message says for it. If the catalogue has not moved for
-  EAD Factory when it moves for the other two, that is the first thing to look at.
-- **Smithery fails for a different reason on EAD Factory**: `400 Invalid config schema:
-  cannot have more than 20 properties` (1.5.0 and 1.5.1), where the other two get a 403.
-  So for EAD Factory it would keep failing even with Smithery's access restored.
+- **Smithery accepts none of the three** — pending fix, #285. GoCertius and the Suite
+  get a 403 (Smithery removed updates by this path); EAD Factory is refused before that,
+  with `400 Invalid config schema: cannot have more than 20 properties`: the pipeline
+  sends every variable the server declares (24), and the other two send 19. It is why
+  every MCP-repo tag run of step 7 ends red.
 - On EAD Factory's INT environment, adding a recipient to a notice answers "Your request
   is invalid or could not be processed by the service" — with the node published as
   1.5.0 and with 1.5.1, same input; it worked on 2026-11-28. The platform's, not the
