@@ -1,0 +1,123 @@
+{
+  "mcp_name": "ead-factory",
+  "started_at": "2026-12-14T14:01:40.657Z",
+  "status": "partial",
+  "targets": {
+    "cline": {
+      "attempts": [
+        {
+          "at": "2026-12-14T14:01:40.657Z",
+          "attempt": 1,
+          "duration_ms": 2495,
+          "pipeline_run_id": "49302689160-1",
+          "status": "succeeded",
+          "target_url": "https://github.com/cline/mcp-marketplace/issues/1566"
+        }
+      ],
+      "last_attempt_at": "2026-12-14T14:01:40.657Z",
+      "status": "succeeded",
+      "target_url": "https://github.com/cline/mcp-marketplace/issues/1566",
+      "version_published": "1.5.1"
+    },
+    "docker-hub": {
+      "attempts": [
+        {
+          "at": "2026-12-14T14:01:40.657Z",
+          "attempt": 1,
+          "duration_ms": 113206,
+          "pipeline_run_id": "49302689160-1",
+          "status": "succeeded",
+          "target_url": "https://hub.docker.com/r/gdigital/ead-factory"
+        }
+      ],
+      "last_attempt_at": "2026-12-14T14:01:40.657Z",
+      "status": "succeeded",
+      "target_url": "https://hub.docker.com/r/gdigital/ead-factory",
+      "version_published": "1.5.1"
+    },
+    "docker-mcp-catalog": {
+      "attempts": [
+        {
+          "at": "2026-12-14T14:01:40.657Z",
+          "attempt": 1,
+          "duration_ms": 9895,
+          "pipeline_run_id": "49302689160-1",
+          "status": "succeeded",
+          "target_url": "https://github.com/docker/mcp-registry/pull/8852"
+        }
+      ],
+      "last_attempt_at": "2026-12-14T14:01:40.657Z",
+      "status": "succeeded",
+      "target_url": "https://github.com/docker/mcp-registry/pull/8852",
+      "version_published": "1.5.1"
+    },
+    "mcp-publisher": {
+      "attempts": [
+        {
+          "at": "2026-12-14T14:01:40.657Z",
+          "attempt": 1,
+          "duration_ms": 1182,
+          "error_message": "mcp-publisher publish --dry-run exited 1: Error: publish failed: server returned status 400: {\"title\":\"Bad Request\",\"status\":400,\"detail\":\"Failed to publish server\",\"errors\":[{\"message\":\"registry validation failed for package 0 (@g-digital/mcp-ead-factory): NPM package '@g-digital/mcp-ead-factory' exists, but version '1.5.1' was not found (status: 404). A newly published release can take a moment to appear on the registry. Wait and retry,",
+          "pipeline_run_id": "49302689160-1",
+          "status": "failed",
+          "target_url": "https://example.invalid/dry-run/mcp-publisher/io.github.g-digital-by-Garrigues%2Fead-factory/1.5.1"
+        }
+      ],
+      "last_attempt_at": "2026-12-14T14:01:40.657Z",
+      "status": "failed",
+      "target_url": "https://example.invalid/dry-run/mcp-publisher/io.github.g-digital-by-Garrigues%2Fead-factory/1.5.1",
+      "version_published": null
+    },
+    "mcpso": {
+      "attempts": [
+        {
+          "at": "2026-12-14T14:01:40.657Z",
+          "attempt": 1,
+          "duration_ms": 3874,
+          "pipeline_run_id": "49302689160-1",
+          "status": "succeeded",
+          "target_url": "https://github.com/chatmcp/mcpso/issues/9792"
+        }
+      ],
+      "last_attempt_at": "2026-12-14T14:01:40.657Z",
+      "status": "succeeded",
+      "target_url": "https://github.com/chatmcp/mcpso/issues/9792",
+      "version_published": "1.5.1"
+    },
+    "npm": {
+      "attempts": [
+        {
+          "at": "2026-12-14T14:01:40.657Z",
+          "attempt": 1,
+          "duration_ms": 6299,
+          "pipeline_run_id": "49302689160-1",
+          "status": "succeeded",
+          "target_url": "https://www.npmjs.com/package/@g-digital/mcp-ead-factory/v/1.5.1"
+        }
+      ],
+      "last_attempt_at": "2026-12-14T14:01:40.657Z",
+      "status": "succeeded",
+      "target_url": "https://www.npmjs.com/package/@g-digital/mcp-ead-factory/v/1.5.1",
+      "version_published": "1.5.1"
+    },
+    "smithery": {
+      "attempts": [
+        {
+          "at": "2026-12-14T14:01:40.657Z",
+          "attempt": 1,
+          "duration_ms": 3812,
+          "error_message": "`smithery mcp publish` exited 1: \u001b[31mDeployment failed: 400 {\"error\":\"Invalid config schema: cannot have more than 20 properties\"}\u001b[39m",
+          "pipeline_run_id": "49302689160-1",
+          "status": "failed",
+          "target_url": "https://example.invalid/dry-run/smithery/g-digital%2Fead-factory/1.5.1"
+        }
+      ],
+      "last_attempt_at": "2026-12-14T14:01:40.657Z",
+      "status": "failed",
+      "target_url": "https://example.invalid/dry-run/smithery/g-digital%2Fead-factory/1.5.1",
+      "version_published": null
+    }
+  },
+  "updated_at": "2026-12-14T14:01:40.657Z",
+  "version": "1.5.1"
+}
