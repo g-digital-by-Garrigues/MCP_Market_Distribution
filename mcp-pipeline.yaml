@@ -39,3 +39,5 @@ mcps:
   # EAD Enterprise Suite MCP — signature workflows + GoCertius surface for enterprise legal processes.
   ead-enterprise-suite:
     repo_url: "https://github.com/g-digital-by-Garrigues/EAD_Enterprise_Suite_MCP"
+    # The n8n node is published from this repository, as GoCertius's is.
+    n8n_mirror_repo_url: "https://github.com/g-digital-by-Garrigues/n8n-nodes-ead-enterprise-suite"

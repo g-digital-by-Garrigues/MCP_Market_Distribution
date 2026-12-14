@@ -320,13 +320,16 @@ describe('the tree of a node with its own repository', () => {
     ).rejects.toThrow(/templates\/n8n-adapter\/about\/test\.md/);
   });
 
-  it('GoCertius has its front-page text, and it sells the product, not the plumbing', async () => {
-    const about = await fs.readFile(path.join(REPO_ROOT, 'templates/n8n-adapter/about/gocertius.md'), 'utf8');
-    expect(about).toMatch(/^\*\*Digital Trust services for your n8n workflows and AI agents\.\*\*/);
-    for (const word of [/provenance/i, /\bMCP\b/, /mirror/i, /generated/i]) expect(about).not.toMatch(word);
-    // It becomes part of a README whose top-level heading is the title.
-    expect(about).not.toMatch(/^# /m);
-  });
+  it.each(['gocertius', 'ead-enterprise-suite'])(
+    '%s has its front-page text, and it sells the product, not the plumbing',
+    async (mcp) => {
+      const about = await fs.readFile(path.join(REPO_ROOT, `templates/n8n-adapter/about/${mcp}.md`), 'utf8');
+      expect(about).toMatch(/^\*\*Digital Trust services for your n8n workflows and AI agents\.\*\*/);
+      for (const word of [/provenance/i, /\bMCP\b/, /mirror/i, /generated/i]) expect(about).not.toMatch(word);
+      // It becomes part of a README whose top-level heading is the title.
+      expect(about).not.toMatch(/^# /m);
+    },
+  );
 
   it('is rendered exactly as before when the node has no repository of its own', async () => {
     const files = await render(spec());
@@ -430,11 +433,15 @@ describe('the tree of a node with its own repository', () => {
 });
 
 describe('the real registry', () => {
-  it('declares a mirror for GoCertius and, until their turn comes, for no other product', async () => {
+  it('declares a mirror for GoCertius and EAD Enterprise Suite and, until its turn comes, not for EAD Factory', async () => {
     const { loadN8nMirrorRepoUrl } = await import('../../../../src/adapters/n8n-adapter/n8n-mirror.js');
     expect(await loadN8nMirrorRepoUrl(REPO_ROOT, 'gocertius')).toBe(
       'https://github.com/g-digital-by-Garrigues/n8n-nodes-gocertius',
     );
+    expect(await loadN8nMirrorRepoUrl(REPO_ROOT, 'ead-enterprise-suite')).toBe(
+      'https://github.com/g-digital-by-Garrigues/n8n-nodes-ead-enterprise-suite',
+    );
+    expect(await loadN8nMirrorRepoUrl(REPO_ROOT, 'ead-factory')).toBeUndefined();
     expect(await loadN8nMirrorRepoUrl(REPO_ROOT, 'no-such-product')).toBeUndefined();
   });
 });

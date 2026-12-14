@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "mcp_name": "ead-enterprise-suite",
+  "description": {
+    "find": "MCP server for EAD Enterprise Suite",
+    "whole": true,
+    "replace": "EAD Enterprise Suite: signatures, evidence, notifications, dossiers."
+  },
+  "operations": {
+    "evidence_delete": {
+      "find": "Irreversible from the MCP.",
+      "replace": "Irreversible from this connector."
+    },
+    "session_login": {
+      "find": "Forces this MCP server to re-authenticate",
+      "whole": true,
+      "replace": "Signs in with the credential's User Key and returns your user ID and when the session expires. Every operation already signs in on its own: use this one only to read those two values."
+    }
+  }
+}
