@@ -368,11 +368,12 @@ function buildOAuth2Fields(server: ServerJsonShape, authStyle: AuthStyle): N8nOA
 // lines of the file. The number was in our contract document and nowhere in
 // generation's, and nothing checked it: when generation explained a tool in a longer
 // comment the marker moved to line 9 or 10, the tool was taken for one with no REST
-// call and it dropped out of the node. `session_info` sat like that from September
-// 2026 without anyone noticing, and `dossier_certify` would have left GoCertius's and
-// the Suite's nodes with generator @c66ba66 (2026-12-10) — the released-operations
-// check caught that one. How long an explanation is must not decide what the node
-// offers.
+// call and it dropped out of the node. `session_info` went that way in July 2026
+// (GoCertius 1.5.0, Suite 1.6.0): its marker moved from line 3 to line 9, and we read
+// its absence as "the tool lost its annotation" — it had not. `dossier_certify` would
+// have left GoCertius's and the Suite's nodes with generator @c66ba66 (2026-12-10);
+// the released-operations check caught that one. How long an explanation is must not
+// decide what the node offers.
 const SOURCED_RE = /\/\/ Sourced from operation: \S+ \((\w+) ([^)]+)\)/;
 const N8N_HTTP_RE = /\/\/ n8n-http: (\w+) (.+)/;
 
