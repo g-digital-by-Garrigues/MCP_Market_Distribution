@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { assertNoMcpMention, generateN8nNode } from '../../../../src/adapters/n8n-adapter/generate-n8n-node.js';
 import {
+  absentToolMentions,
   applyN8nWording,
   loadN8nWording,
   N8nWordingError,
@@ -133,19 +134,118 @@ describe('applyN8nWording', () => {
     ).toThrow(/no longer has/);
   });
 
+  it('applies several fragments to one description, in order, and each must be there', () => {
+    const operations = [op('register', 'Register it (hash it first, or use sealed). You PUT the bytes. Or use sealed with a file.')];
+    applyN8nWording(
+      wording({
+        operations: {
+          register: [
+            { find: '(hash it first, or use sealed)', replace: '(hash it first)' },
+            { find: ' Or use sealed with a file.', replace: '' },
+          ],
+        },
+      }),
+      { mcpName: 'test', description: 'x', operations },
+    );
+    // An empty `replace` removes the fragment: the sentence was only a pointer elsewhere.
+    expect(operations[0]!.description).toBe('Register it (hash it first). You PUT the bytes.');
+    expect(() =>
+      applyN8nWording(
+        wording({ operations: { register: [{ find: '(hash it first)', replace: 'x' }, { find: 'gone upstream', replace: '' }] } }),
+        { mcpName: 'test', description: 'x', operations },
+      ),
+    ).toThrow(/no longer applies/);
+  });
+
+  it('rewords the description of a field, and FAILS on a field the operation no longer has', () => {
+    const operations = [op('thing_get', 'Gets a thing.')];
+    operations[0]!.properties[0]!.description = 'The ID (from thing_upload).';
+    applyN8nWording(
+      wording({ operations: { thing_get: { property: 'id', find: ' (from thing_upload)', replace: '' } } }),
+      { mcpName: 'test', description: 'x', operations },
+    );
+    expect(operations[0]!.properties[0]!.description).toBe('The ID.');
+    // The operation's own description is not what a `property` entry touches.
+    expect(operations[0]!.description).toBe('Gets a thing.');
+    expect(() =>
+      applyN8nWording(wording({ operations: { thing_get: { property: 'gone', find: 'a', replace: 'b' } } }), {
+        mcpName: 'test',
+        description: 'x',
+        operations,
+      }),
+    ).toThrow(/the field 'gone' of operation 'thing_get', which the operation no longer has/);
+  });
+
+  it('FAILS when a tool it was written around has become an operation of the node', () => {
+    const entry = { find: 'before calling thing_send', replace: 'x', absent: ['thing_send'] };
+    const text = 'Add receivers before calling thing_send.';
+    // Absent: the rewording applies.
+    const without = [op('thing_add', text)];
+    applyN8nWording(wording({ operations: { thing_add: entry } }), { mcpName: 'test', description: 'x', operations: without });
+    expect(without[0]!.description).toBe('Add receivers x.');
+    // Present: the original sentence is right again, and the stale rewording must not ship.
+    const withIt = [op('thing_add', text), op('thing_send', 'Sends it.')];
+    expect(() =>
+      applyN8nWording(wording({ operations: { thing_add: entry } }), { mcpName: 'test', description: 'x', operations: withIt }),
+    ).toThrow(/has no 'thing_send' — and now it does/);
+    expect(withIt[0]!.description).toBe(text);
+  });
+
+  it('refuses a file whose `whole` entry would leave an empty text', async () => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'n8n-wording-file-'));
+    try {
+      await fs.writeFile(
+        path.join(dir, 'test.json'),
+        JSON.stringify({ schema_version: 1, mcp_name: 'test', operations: { a: { find: 'x', whole: true, replace: '' } } }),
+      );
+      await expect(loadN8nWording('test', dir)).rejects.toThrow(/`replace` cannot be empty/);
+      await fs.writeFile(
+        path.join(dir, 'test.json'),
+        JSON.stringify({ schema_version: 1, mcp_name: 'test', operations: { a: [] } }),
+      );
+      await expect(loadN8nWording('test', dir)).rejects.toThrow(N8nWordingError);
+    } finally {
+      await fs.rm(dir, { recursive: true, force: true });
+    }
+  });
+
   it('does nothing for a product with no wording', () => {
     const operations = [op('thing_get', 'Uses the MCP.')];
     expect(applyN8nWording(null, { mcpName: 'test', description: 'Test MCP', operations })).toBe('Test MCP');
     expect(operations[0]!.description).toBe('Uses the MCP.');
   });
 
+  // What is on file, product by product. Two kinds of entry: the ones that take "MCP"
+  // out of a text (2026-12-03) and the ones that stop a text from sending the reader to
+  // a tool the node does not have (2026-12-15); the second kind names the tool in
+  // `absent`.
+  const entriesOf = (w: N8nWording | null) =>
+    Object.entries(w?.operations ?? {}).flatMap(([name, e]) => (Array.isArray(e) ? e : [e]).map((entry) => ({ name, ...entry })));
+
   it('GoCertius has its wording on file, and no other product is given one by accident', async () => {
     const goc = await loadN8nWording('gocertius');
     expect(goc?.description).toEqual({ find: 'GoCertius MCP: ', replace: 'GoCertius: ' });
-    expect(Object.keys(goc?.operations ?? {}).sort()).toEqual(['evidence_delete', 'session_login']);
-    for (const entry of [goc!.description!, ...Object.values(goc!.operations!)]) {
+    expect(Object.keys(goc?.operations ?? {}).sort()).toEqual([
+      'activate_signature_request',
+      'case_file_list',
+      'case_file_update',
+      'chat_create',
+      'dossier_list_by_user',
+      'evidence_delete',
+      'notification_request_list',
+      'profile_get',
+      'session_login',
+      'signature_request_add_document',
+      'signature_request_create',
+    ]);
+    for (const entry of [goc!.description!, ...entriesOf(goc)]) {
       expect(entry.replace).not.toMatch(/mcp/i);
     }
+    // The two that are about "MCP" name no absent tool; every other one does.
+    expect(entriesOf(goc).filter((e) => e.absent === undefined).map((e) => e.name).sort()).toEqual(['evidence_delete', 'session_login']);
+    expect(new Set(entriesOf(goc).flatMap((e) => e.absent ?? []))).toEqual(
+      new Set(['session_info', 'signature_request_full', 'evidence_upload']),
+    );
     expect(await loadN8nWording('no-such-product')).toBeNull();
   });
 
@@ -157,32 +257,99 @@ describe('applyN8nWording', () => {
       whole: true,
       replace: 'EAD Enterprise Suite: signatures, evidence, notifications, dossiers.',
     });
-    // The two products share these operations and their upstream text; one n8n wording.
-    expect(suite?.operations).toEqual(goc?.operations);
-    for (const entry of [suite!.description!, ...Object.values(suite!.operations!)]) {
+    // The two products share their backend and the upstream text of what they share:
+    // one n8n wording. GoCertius alone has chats; the Suite alone has large uploads,
+    // which n8n can follow, cancel and complete but not start.
+    const { chat_create: _chats, ...shared } = goc!.operations!;
+    const { large_evidence_upload_cancel: cancel, large_evidence_upload_get: get, ...rest } = suite!.operations!;
+    expect(rest).toEqual(shared);
+    expect(cancel).toBeDefined();
+    expect(get).toBeDefined();
+    for (const entry of [suite!.description!, ...entriesOf(suite)]) {
       expect(entry.replace).not.toMatch(/mcp/i);
+      expect(entry.replace).not.toMatch(/large_evidence_upload(?!_)|large_evidence_upload_initiate/);
     }
   });
 
-  it('EAD Factory has its wording on file: four operations, and no node description to reword', async () => {
+  it('EAD Factory has its wording on file, and no node description to reword', async () => {
     const factory = await loadN8nWording('ead-factory');
     // Its node description is the n8n text generation declares; it never named the server.
     expect(factory?.description).toBeUndefined();
     expect(Object.keys(factory!.operations!).sort()).toEqual([
+      'activate_signature_request',
+      'add_document_to_signature_request',
+      'add_validator_to_signatory',
+      'evidence_group_close',
+      'evidence_group_evidence_register',
+      'evidence_group_evidence_upload_url_create',
+      'evidence_multipart_upload_start',
+      'evidence_temp_file_upload_url_create',
+      'evidence_upload_url_create',
+      'generate_evidence',
+      'notification_document_add',
+      'notification_document_upload_url_create',
+      'notification_receiver_add',
+      'notification_request_create',
+    ]);
+    // Fragments, not whole texts: the rest of each description is what the operation does.
+    for (const entry of entriesOf(factory)) {
+      expect(entry.whole).toBeUndefined();
+      expect(entry.replace).not.toMatch(/mcp/i);
+      // No n8n text sends the user to a tool the node does not have.
+      expect(entry.replace).not.toMatch(/evidence_create_sealed|signature_request_full|notification_request_send|FileInput/);
+    }
+    // The four about "MCP" (2026-12-14) name no absent tool; the rest do.
+    const aboutTheServer = entriesOf(factory).filter((e) => e.absent === undefined);
+    expect(aboutTheServer.map((e) => e.name).sort()).toEqual([
       'evidence_multipart_upload_start',
       'generate_evidence',
       'notification_document_add',
       'notification_document_upload_url_create',
     ]);
-    // Fragments, not whole texts: the rest of each description is what the operation does.
-    for (const entry of Object.values(factory!.operations!)) {
-      expect(entry.whole).toBeUndefined();
-      expect(entry.find).toMatch(/MCP/);
-      expect(entry.replace).not.toMatch(/mcp/i);
-    }
-    // The node has no operation that uploads bytes or finishes a multipart upload, and
-    // none called evidence_create_sealed: the n8n text must not send the user to them.
-    expect(factory!.operations!.evidence_multipart_upload_start!.replace).not.toMatch(/evidence_create_sealed|FileInput/);
+    for (const entry of aboutTheServer) expect(entry.find).toMatch(/MCP/);
+    // Sending a notice as a step of its own is asked of generation (a marker on
+    // notification_request_send). Until it is an operation the node says how to send
+    // from n8n; the day it is, these two entries stop the build.
+    const send = entriesOf(factory).filter((e) => e.absent?.includes('notification_request_send'));
+    expect(send.map((e) => e.name).sort()).toEqual(['notification_receiver_add', 'notification_request_create']);
+    expect(send.find((e) => e.name === 'notification_request_create')!.replace).toContain('`autosend: true`');
+  });
+});
+
+describe('absentToolMentions', () => {
+  it('finds the name in an operation description, a field description and an option description', () => {
+    const list = op('case_file_list', 'Pass userId (from session_info).');
+    list.properties.push({
+      name: 'status',
+      displayName: 'Status',
+      type: 'options',
+      default: 'OPEN',
+      description: 'CLOSED refuses evidence_upload.',
+      options: [{ name: 'Open', value: 'OPEN', description: 'Accepts thing_send.' }],
+      showForOperation: 'case_file_list',
+    });
+    list.additionalFields = [
+      { name: 'order', displayName: 'Order', type: 'string', default: '', description: 'As in session_info.', showForOperation: 'case_file_list' },
+    ];
+    expect(absentToolMentions([list], ['session_info', 'evidence_upload', 'thing_send', 'never_named'])).toEqual([
+      { operation: 'case_file_list', tool: 'session_info' },
+      { operation: 'case_file_list', property: 'status', tool: 'evidence_upload' },
+      { operation: 'case_file_list', property: 'status', tool: 'thing_send' },
+      { operation: 'case_file_list', property: 'order', tool: 'session_info' },
+    ]);
+  });
+
+  it('matches whole names only', () => {
+    const texts = [
+      op('a', 'Then call evidence_upload_url_create.'),
+      op('b', 'See large_evidence_upload_get.'),
+      op('c', 'Use evidence_upload, or evidence_upload.'),
+    ];
+    expect(absentToolMentions(texts, ['evidence_upload'])).toEqual([{ operation: 'c', tool: 'evidence_upload' }]);
+  });
+
+  it('has nothing to say when the node has every tool', () => {
+    expect(absentToolMentions([op('a', 'Use session_info.')], [])).toEqual([]);
   });
 });
 

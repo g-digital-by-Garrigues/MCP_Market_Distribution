@@ -18,7 +18,13 @@ import type {
 import { loadPinnedDefaults, loadRetiredOperations, RetiredOperationsError } from './retired-operations.js';
 import { pinnedDefaultProblems } from './version-view.js';
 import { loadN8nMirrorRepoUrl } from './n8n-mirror.js';
-import { applyN8nWording, loadN8nWording, N8nWordingError, type N8nWording } from './n8n-wording.js';
+import {
+  absentToolMentions,
+  applyN8nWording,
+  loadN8nWording,
+  N8nWordingError,
+  type N8nWording,
+} from './n8n-wording.js';
 import { resolveMcpEntryRelPath } from '../../utils/resolve-mcp-entry.js';
 import { readEmittedEnvDefaults } from '../../utils/read-emitted-env-defaults.js';
 import { readReleaseNotes } from '../../utils/release-notes.js';
@@ -1247,6 +1253,34 @@ export async function buildN8nNodeSpec(
   } catch (err) {
     if (err instanceof N8nWordingError) throw new BuildN8nNodeSpecError('node_repository', err.message);
     throw err;
+  }
+
+  // --- No text of the node sends its reader to a tool the node does not have ---
+  // The server's descriptions recommend its own tools to each other, and some of those
+  // are no operation of the node: the ones that chain several calls or read a local
+  // file (no REST marker) and the ones left out on purpose. "Prefer
+  // evidence_create_sealed" or "userId (from session_info)" is a dead end in n8n. It
+  // went out that way in every published node until someone read the texts one by one
+  // (2026-12-15: 11 operations of EAD Factory, 9 of GoCertius, 10 of the Suite), so it
+  // is checked here, after the wording, and it stops the build: the sentence gets its
+  // n8n wording, or the tool gets its marker upstream. Retired operations are not
+  // read — their text is the one their last published version had.
+  const nodeOperationNames = new Set(operations.map((op) => op.name));
+  const deadEnds = absentToolMentions(
+    operations,
+    allOperations.map((op) => op.name).filter((name) => !nodeOperationNames.has(name)),
+  );
+  if (deadEnds.length > 0) {
+    const where = deadEnds
+      .map((m) => `  - ${m.property === undefined ? `'${m.operation}'` : `the field '${m.property}' of '${m.operation}'`} names '${m.tool}'`)
+      .join('\n');
+    throw new BuildN8nNodeSpecError(
+      'node_repository',
+      `The n8n node for '${input.mcpName}' sends its reader to ${new Set(deadEnds.map((m) => m.tool)).size} tool(s) it does not have:\n${where}\n` +
+        `Each is a tool of the server that is no operation of the node. Read the sentence and give it its n8n wording in ` +
+        `templates/n8n-adapter/wording/${input.mcpName}.json (with \`absent\` naming the tool), or — if the tool is one REST call ` +
+        `and belongs in the node — ask generation for its marker (docs/n8n-adapter-contract.md, "Generator obligations").`,
+    );
   }
 
   // --- Resource grouping for the n8n resource+operation UI pattern ---

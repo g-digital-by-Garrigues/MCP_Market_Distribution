@@ -57,6 +57,10 @@ When the server does not change, the version is a patch (Suite 2.1.2, EAD Factor
 3. `templates/n8n-adapter/wording/<mcp>.json`: one entry per text listed under "What you
    will find" below. Keep the fragment as small as the sentence allows; use `whole` only
    for a text that is about the server from end to end. Model: `wording/gocertius.json`.
+   The build also stops on every sentence that names a tool the node does not have
+   (contract, rule 12): each gets an entry too, with `absent` naming the tool. Take the
+   pointer out or redirect it to an operation the node has; do not add a claim you have
+   not checked against what the node does. **Show the rewordings to Hugo before merging.**
 4. `tests/unit/adapters/n8n-adapter/n8n-mirror.test.ts` → "the real registry" pins which
    products have a mirror; extend it.
 5. PR, CI green, merge, confirm `ci` on `main`.
@@ -217,6 +221,23 @@ had not worked from n8n since it was added, and it was the rewording that found 
 
 ## Open — raise with Hugo, do not decide
 
+- **`File URL` does nothing in n8n, on two operations of GoCertius and the Suite**
+  (found 2026-12-15; it is in the published 2.1.3 and 2.1.2). `evidence_create` and
+  `signature_request_add_document` show a `fileUrl` field whose text says the file is
+  downloaded and uploaded for you. That is what the server's tool does, in its own
+  code. The node makes the one REST call and sends `fileUrl` in its body; the backend
+  does not know the field (no `fileUrl` anywhere in its source) and lets it through
+  unread (its body validation runs with class-validator's defaults, which accept
+  unknown properties). So the record is registered and never gets its bytes, and the
+  user believes the node uploaded them; a signature document in that state stays
+  PENDING and blocks activation. Read in the code, not run: both products' API here is
+  production. Ways out: hide the field from the node (a field going away — to weigh
+  against n8n's rule on saved workflows, although a saved value never did anything), or
+  keep it and say in its text what happens. Behind it there is a general gap: an input
+  that a marked custom tool handles in its own code is not an input of the REST call,
+  and nothing tells the adapter which is which. Hugo's to decide; generation's to
+  declare if a mechanism is wanted.
+
 - **Two of n8n's lint warnings stay, and one of them is a decision.** With n8n's `stable`
   rules the three nodes carry 68 / 63 / 40 warnings (GoCertius / Suite / EAD Factory),
   down from 99 / 99 / 41; none blocks, and n8n accepted nodes that carried them.
@@ -269,6 +290,18 @@ had not worked from n8n since it was added, and it was the rewording that found 
   "Add Receiver" included; every run leaves one draft request on INT, never sent.
 
 ## Closed since this was written
+
+- **No text of the node sends its reader to a tool the node does not have**
+  (2026-12-15; Hugo, on the EAD Factory descriptions that pointed at
+  `notification_request_send`: "tienes disponible el código de generación y de la
+  factoría, no sé por qué no lo analizas"). Analysed: the sentences are right where
+  they were written — on the server those tools exist — and wrong in n8n, so adapting
+  them is ours. 30 operations of the three published nodes had one (EAD Factory 11,
+  GoCertius 9, the Suite 10): `evidence_create_sealed`, `signature_request_full`,
+  `session_info`, `evidence_upload`, the Suite's large upload, and
+  `notification_request_send`. Each now has its entry in `wording/<mcp>.json`, and the
+  build stops on the next one. Rule 12 of "What the gate enforces" in the contract.
+  They reach users with each product's next node version.
 
 - **The gate now lints what n8n lints, and believes the answer** (2026-12-15; Hugo:
   "pues hagamos lo mismo"). The compile step builds the node and runs n8n's rules over

@@ -2,14 +2,113 @@
   "schema_version": 1,
   "mcp_name": "ead-factory",
   "operations": {
-    "generate_evidence": {
-      "find": ", or for continuity with the legacy EAD-Factory-MCP integration.",
-      "replace": ", or to keep an existing workflow as it is."
+    "activate_signature_request": {
+      "find": " Prefer signature_request_full for a new request — it creates, adds documents+signatories, and activates in one call.",
+      "replace": "",
+      "absent": [
+        "signature_request_full"
+      ]
+    },
+    "add_document_to_signature_request": [
+      {
+        "find": "(compute it before calling, or use the signature_request_full composite tool)",
+        "replace": "(compute it before calling)",
+        "absent": [
+          "signature_request_full"
+        ]
+      },
+      {
+        "find": " To have the server upload for you, use signature_request_full with a FileInput file instead.",
+        "replace": "",
+        "absent": [
+          "signature_request_full"
+        ]
+      }
+    ],
+    "add_validator_to_signatory": {
+      "find": " The signature_request_full composite does NOT accept validators (unknown fields are dropped): call it with activate: false, add validators with this tool, then call activate_signature_request.",
+      "replace": "",
+      "absent": [
+        "signature_request_full"
+      ]
+    },
+    "evidence_group_close": {
+      "find": " Prefer the evidence_create_sealed composite tool for a new group — it registers, uploads, closes, and waits for CLOSED in one call.",
+      "replace": "",
+      "absent": [
+        "evidence_create_sealed"
+      ]
+    },
+    "evidence_group_evidence_register": [
+      {
+        "find": "(compute it before calling, or use the evidence_create_sealed composite tool which does this for you)",
+        "replace": "(compute it before calling)",
+        "absent": [
+          "evidence_create_sealed"
+        ]
+      },
+      {
+        "find": " To have the server upload for you, use evidence_create_sealed with a FileInput file instead.",
+        "replace": "",
+        "absent": [
+          "evidence_create_sealed"
+        ]
+      }
+    ],
+    "evidence_group_evidence_upload_url_create": {
+      "find": " To have the server upload for you, use evidence_create_sealed with a FileInput file instead.",
+      "replace": "",
+      "absent": [
+        "evidence_create_sealed"
+      ]
     },
     "evidence_multipart_upload_start": {
       "find": "this server exposes neither the per-part upload links nor the step that completes a multipart upload, so a multipart upload cannot be finished through MCP tools. For a file the server can ingest (up to MCP_FILE_MAX_BYTES), use evidence_create_sealed with a FileInput file instead.",
       "replace": "this connector offers neither the per-part upload links nor the step that completes a multipart upload, so a multipart upload cannot be finished from n8n. For a file that fits in a single upload, register it with evidence_group_evidence_register and PUT the file to the upload URL it returns."
     },
+    "evidence_temp_file_upload_url_create": [
+      {
+        "find": " or the evidence_create_sealed composite, which handle registration and upload together.",
+        "replace": ".",
+        "absent": [
+          "evidence_create_sealed"
+        ]
+      },
+      {
+        "find": " To have the server upload for you, use evidence_create_sealed with a FileInput file instead.",
+        "replace": "",
+        "absent": [
+          "evidence_create_sealed"
+        ]
+      }
+    ],
+    "evidence_upload_url_create": {
+      "find": " To have the server upload for you, use evidence_create_sealed with a FileInput file instead.",
+      "replace": "",
+      "absent": [
+        "evidence_create_sealed"
+      ]
+    },
+    "generate_evidence": [
+      {
+        "find": ", or for continuity with the legacy EAD-Factory-MCP integration.",
+        "replace": ", or to keep an existing workflow as it is."
+      },
+      {
+        "find": " Prefer evidence_create_sealed for a new, complete evidence group + evidence + seal flow.",
+        "replace": "",
+        "absent": [
+          "evidence_create_sealed"
+        ]
+      },
+      {
+        "find": " To have the server upload for you, use evidence_create_sealed with a FileInput file instead.",
+        "replace": "",
+        "absent": [
+          "evidence_create_sealed"
+        ]
+      }
+    ],
     "notification_document_add": {
       "find": "No MCP tool uploads notification attachments",
       "replace": "No operation of this connector uploads notification attachments"
@@ -17,6 +116,20 @@
     "notification_document_upload_url_create": {
       "find": "No MCP tool uploads notification attachments",
       "replace": "No operation of this connector uploads notification attachments"
+    },
+    "notification_receiver_add": {
+      "find": "Use once per batch of receivers before calling notification_request_send.",
+      "replace": "Use once per batch of receivers.",
+      "absent": [
+        "notification_request_send"
+      ]
+    },
+    "notification_request_create": {
+      "find": "or leave it false to add receivers/documents over several calls before calling notification_request_send yourself.",
+      "replace": "or leave it false to add receivers/documents over several calls — this connector has no operation that sends the request afterwards, so from n8n use `autosend: true`.",
+      "absent": [
+        "notification_request_send"
+      ]
     }
   }
 }

@@ -7,14 +7,104 @@
     "replace": "EAD Enterprise Suite: signatures, evidence, notifications, dossiers."
   },
   "operations": {
+    "activate_signature_request": {
+      "find": " To create and send in one call, use signature_request_full.",
+      "replace": "",
+      "absent": [
+        "signature_request_full"
+      ]
+    },
+    "case_file_list": {
+      "find": "(from session_login or session_info)",
+      "replace": "(from session_login or profile_get)",
+      "absent": [
+        "session_info"
+      ]
+    },
+    "case_file_update": [
+      {
+        "find": "(evidence_group_create, evidence_create, evidence_upload)",
+        "replace": "(evidence_group_create, evidence_create)",
+        "absent": [
+          "evidence_upload"
+        ]
+      },
+      {
+        "property": "status",
+        "find": "(evidence_group_create, evidence_create, evidence_upload)",
+        "replace": "(evidence_group_create, evidence_create)",
+        "absent": [
+          "evidence_upload"
+        ]
+      }
+    ],
+    "dossier_list_by_user": {
+      "find": "(from session_login or session_info)",
+      "replace": "(from session_login or profile_get)",
+      "absent": [
+        "session_info"
+      ]
+    },
     "evidence_delete": {
       "find": "Irreversible from the MCP.",
       "replace": "Irreversible from this connector."
+    },
+    "large_evidence_upload_cancel": {
+      "find": "(large_evidence_upload → uploadId, or the ID you gave large_evidence_upload_initiate)",
+      "replace": "(of a large upload started outside n8n)",
+      "absent": [
+        "large_evidence_upload",
+        "large_evidence_upload_initiate"
+      ]
+    },
+    "large_evidence_upload_get": [
+      {
+        "find": "the EVIDENCE ID (large_evidence_upload → evidenceId)",
+        "replace": "the EVIDENCE ID of the large upload",
+        "absent": [
+          "large_evidence_upload"
+        ]
+      },
+      {
+        "find": " To continue an unfinished upload, call large_evidence_upload with this evidenceId and the same file.",
+        "replace": "",
+        "absent": [
+          "large_evidence_upload"
+        ]
+      }
+    ],
+    "notification_request_list": {
+      "find": "(from session_login, session_info or profile_get)",
+      "replace": "(from session_login or profile_get)",
+      "absent": [
+        "session_info"
+      ]
+    },
+    "profile_get": {
+      "find": " Prefer this over session_info when you need the userId: it is the canonical source.",
+      "replace": "",
+      "absent": [
+        "session_info"
+      ]
     },
     "session_login": {
       "find": "Forces this MCP server to re-authenticate",
       "whole": true,
       "replace": "Signs in with the credential's User Key and returns your user ID and when the session expires. Every operation already signs in on its own: use this one only to read those two values."
+    },
+    "signature_request_add_document": {
+      "find": " To create, fill and send a request in one call, use signature_request_full.",
+      "replace": "",
+      "absent": [
+        "signature_request_full"
+      ]
+    },
+    "signature_request_create": {
+      "find": ", step by step; signature_request_full does the whole flow (documents, signatories, positions, sending) in one call.",
+      "replace": ".",
+      "absent": [
+        "signature_request_full"
+      ]
     }
   }
 }

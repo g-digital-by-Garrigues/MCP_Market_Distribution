@@ -27,6 +27,7 @@ const MULTI_TOOL_STUB = path.join(REPO_ROOT, 'tests', 'fixtures', 'test-mcp', 's
 const RESOURCES_STUB = path.join(REPO_ROOT, 'tests', 'fixtures', 'test-mcp', 'server-resources.mjs');
 // Two tools on one REST call (GET /profile), as in the real GoCertius / Suite sources.
 const SESSION_INFO_STUB = path.join(REPO_ROOT, 'tests', 'fixtures', 'test-mcp', 'server-session-info.mjs');
+const DEAD_END_STUB = path.join(REPO_ROOT, 'tests', 'fixtures', 'test-mcp', 'server-dead-end.mjs');
 
 interface SetupOpts {
   mcpName: string;
@@ -625,6 +626,84 @@ describe('buildN8nNodeSpec (integration with stub MCP)', () => {
       } finally {
         await cleanup();
       }
+    }, 30_000);
+  });
+
+  // The server's descriptions recommend its own tools to each other, and some of them
+  // are no operation of the node. Until 2026-12-15 those sentences went out as they
+  // were: 30 operations of the three published nodes sent the reader to a tool n8n
+  // does not show ("Prefer evidence_create_sealed…", "userId (from session_info)").
+  describe('a text of the node that names a tool the node does not have', () => {
+    // session_info: declares a REST call and is left out on purpose.
+    // evidence_upload: no marker, so it is no operation.
+    const annotations = {
+      profile_get: '// n8n-http: GET /profile',
+      session_info: '// n8n-http: GET /profile',
+      evidence_upload_url_create: '// n8n-http: POST /evidences/{evidenceId}/upload-url',
+      case_file_list: '// n8n-http: GET /users/{userId}/case-files',
+    };
+    const leftOut = { session_info: 'the node already offers GET /profile as Get Profile' };
+    const reworded = {
+      schema_version: 1 as const,
+      mcp_name: 'multi-tool',
+      operations: {
+        case_file_list: [
+          { find: '(from session_info)', replace: '(from profile_get)', absent: ['session_info'] },
+          { property: 'status', find: ' (evidence_upload)', replace: '', absent: ['evidence_upload'] },
+        ],
+      },
+    };
+
+    async function build(overrides: Partial<Parameters<typeof buildN8nNodeSpec>[0]>) {
+      const { repoRoot, packageDir, cleanup } = await setupFixture({ mcpName: 'multi-tool', toolAnnotations: annotations });
+      try {
+        return await buildN8nNodeSpec({
+          repoRoot,
+          packageDir,
+          mcpName: 'multi-tool',
+          version: '1.0.0',
+          inspectorCommand: process.execPath,
+          inspectorArgs: [DEAD_END_STUB],
+          inspectorTimeoutMs: 10_000,
+          omittedOperations: leftOut,
+          ...overrides,
+        });
+      } finally {
+        await cleanup();
+      }
+    }
+
+    it('STOPS the build, and says which text names which tool', async () => {
+      const attempt = build({ n8nWording: null });
+      await expect(attempt).rejects.toThrow(BuildN8nNodeSpecError);
+      await expect(attempt).rejects.toThrow(/sends its reader to 2 tool\(s\) it does not have/);
+      // The operation's own description, and a field's.
+      await expect(attempt).rejects.toThrow(/- 'case_file_list' names 'session_info'/);
+      await expect(attempt).rejects.toThrow(/- the field 'status' of 'case_file_list' names 'evidence_upload'/);
+      // An operation the node HAS is not a dead end, even though an absent tool's name
+      // is the start of its own (evidence_upload / evidence_upload_url_create).
+      await expect(attempt).rejects.not.toThrow(/names 'evidence_upload_url_create'/);
+      // It says where the wording goes.
+      await expect(attempt).rejects.toThrow(/templates\/n8n-adapter\/wording\/multi-tool\.json/);
+    }, 30_000);
+
+    it('builds once each sentence has its n8n wording, and the node says only what it offers', async () => {
+      const { spec } = await build({ n8nWording: reworded });
+      const list = spec.operations.find((o) => o.name === 'case_file_list')!;
+      expect(list.description).toBe(
+        'List case files. Pass userId (from profile_get) to scope the list. See evidence_upload_url_create.',
+      );
+      const status = [...list.properties, ...(list.additionalFields ?? [])].find((f) => f.name === 'status')!;
+      expect(status.description).not.toContain('evidence_upload');
+      expect(JSON.stringify(spec.operations)).not.toMatch(/session_info/);
+    }, 30_000);
+
+    it('STOPS again the day the tool is an operation of the node: the rewording has lost its reason', async () => {
+      // No omission: session_info is an operation now, as it would be for a tool that
+      // gets its marker upstream. The sentence that was reworded is the right one again.
+      const attempt = build({ n8nWording: reworded, omittedOperations: {} });
+      await expect(attempt).rejects.toThrow(/because the node has no 'session_info' — and now it does/);
+      await expect(attempt).rejects.toThrow(/\(from session_info\)/);
     }, 30_000);
   });
 
