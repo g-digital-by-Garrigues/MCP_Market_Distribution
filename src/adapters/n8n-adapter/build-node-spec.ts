@@ -19,6 +19,7 @@ import { loadPinnedDefaults, loadRetiredOperations, RetiredOperationsError } fro
 import { pinnedDefaultProblems } from './version-view.js';
 import { loadN8nMirrorRepoUrl } from './n8n-mirror.js';
 import {
+  absentInputMentions,
   absentToolMentions,
   applyN8nWording,
   loadN8nWording,
@@ -76,6 +77,12 @@ export interface BuildN8nNodeSpecInput {
    * PRODUCT_OMITTED_OPERATIONS. Injected by tests.
    */
   readonly omittedOperations?: Readonly<Record<string, string>>;
+  /**
+   * Inputs left out of this product's operations because only the server's tool acts
+   * on them, by operation, each with its reason. Defaults to the product's entry in
+   * PRODUCT_SERVER_ONLY_INPUTS. Injected by tests.
+   */
+  readonly serverOnlyInputs?: Readonly<Record<string, Readonly<Record<string, string>>>>;
   /**
    * Dropdown defaults fixed for released node versions (see N8nPinnedDefault).
    * Defaults to the `defaults` of the same registry file. Injected by tests, and by
@@ -772,6 +779,43 @@ export const PRODUCT_EXCLUDED_FIELDS: Record<string, ReadonlySet<string>> = {
   ]),
 };
 
+// Inputs of a tool that its REST call does not take: the server's tool acts on them in
+// its own code, around the call. The node makes the one REST call the tool is marked
+// with, so such an input would be a field that does nothing — the node sends it in the
+// body and the backend, which has never heard of it, lets it through unread. They are
+// left out of the node, each with its reason, because the default is the opposite:
+// every input of a marked tool is a field of the operation.
+//
+// `fileUrl` (GoCertius, EAD Enterprise Suite; evidence_create and
+// signature_request_add_document): with it the server's tool downloads the file and
+// PUTs it to the upload link the call returns. The published nodes (2.1.3 / 2.1.2 and
+// before) showed it as "File URL", described as doing exactly that; filled in, it
+// registered the evidence or the document and never uploaded a byte, and a signature
+// document left that way stays PENDING and blocks the activation. Found 2026-12-15
+// reading the node and the backend (no `fileUrl` anywhere in g-certius-back; its body
+// validation accepts unknown properties). Hugo: "quita el campo file url".
+//
+// Not versioned, unlike a retired operation: a saved workflow that carries a value for
+// the field made, and makes, the same request as far as the backend is concerned.
+export const PRODUCT_SERVER_ONLY_INPUTS: Record<string, Readonly<Record<string, Readonly<Record<string, string>>>>> = {
+  gocertius: {
+    evidence_create: {
+      fileUrl: 'the server downloads the file and uploads it itself; the REST call (POST /evidences) does not take it',
+    },
+    signature_request_add_document: {
+      fileUrl: 'the server downloads the file, checks its hash and uploads it itself; the REST call does not take it',
+    },
+  },
+  'ead-enterprise-suite': {
+    evidence_create: {
+      fileUrl: 'the server downloads the file and uploads it itself; the REST call (POST /evidences) does not take it',
+    },
+    signature_request_add_document: {
+      fileUrl: 'the server downloads the file, checks its hash and uploads it itself; the REST call does not take it',
+    },
+  },
+};
+
 // Action verbs that lead an operation label. n8n UX guidelines want operation
 // labels phrased verb-first ("Create Case File", "List Evidence"), not
 // noun-first ("Case File Create"). Tool names are noun_first_verb_last
@@ -1021,9 +1065,12 @@ function buildOperation(
   mcpName: string,
   urlTemplate: string,
   httpMethod: string,
+  serverOnly: Readonly<Record<string, string>> = {},
 ): {
   op: Omit<N8nOperationSpec, 'httpMethod' | 'httpUrlTemplate' | 'customAnnotation'>;
   notes: string[];
+  /** The inputs of `serverOnly` this tool really has, and that were left out. */
+  leftOut: string[];
 } {
   const { properties, unsupportedNotes } = jsonSchemaToProperties(
     tool.inputSchema as ToolInputSchema | null,
@@ -1034,8 +1081,11 @@ function buildOperation(
   // reach the properties list, OPERATION_PROPERTY_NAMES, or the request body.
   const excludedFields = PRODUCT_EXCLUDED_FIELDS[mcpName];
   // Apply known defaults so the n8n UI shows sensible pre-filled values
+  // Inputs only the server's tool acts on (PRODUCT_SERVER_ONLY_INPUTS): the same
+  // treatment, operation by operation.
+  const leftOut = properties.map((p) => p.name).filter((name) => name in serverOnly);
   const patchedProperties = properties
-    .filter((p) => !excludedFields?.has(p.name))
+    .filter((p) => !excludedFields?.has(p.name) && !(p.name in serverOnly))
     .map((p) => {
       const patch: FieldPatch = { ...FIELD_DEFAULTS[p.name], ...productOverrides[p.name] };
       if (Object.keys(patch).length === 0) return p;
@@ -1069,6 +1119,7 @@ function buildOperation(
       ...(additional.length > 0 ? { additionalFields: additional } : {}),
     },
     notes: unsupportedNotes,
+    leftOut,
   };
 }
 
@@ -1182,16 +1233,21 @@ export async function buildN8nNodeSpec(
 
   const unsupportedNotes: string[] = [];
   const allOperations: N8nOperationSpec[] = [];
+  const serverOnlyInputs = input.serverOnlyInputs ?? PRODUCT_SERVER_ONLY_INPUTS[input.mcpName] ?? {};
+  /** Inputs really left out, as `operation` → names. */
+  const inputsLeftOut = new Map<string, string[]>();
   for (const tool of probe.tools_list) {
     // httpInfo first: splitAdditionalFields needs the URL template to keep path
     // params top-level (Story 13.2b).
     const httpInfo = await readToolHttpInfo(input.packageDir, tool.name);
-    const { op, notes } = buildOperation(
+    const { op, notes, leftOut } = buildOperation(
       tool,
       input.mcpName,
       httpInfo.httpUrlTemplate,
       httpInfo.httpMethod,
+      serverOnlyInputs[tool.name],
     );
+    if (leftOut.length > 0) inputsLeftOut.set(tool.name, leftOut);
     allOperations.push({
       ...op,
       httpMethod: httpInfo.httpMethod,
@@ -1233,6 +1289,36 @@ export async function buildN8nNodeSpec(
     throw new BuildN8nNodeSpecError(
       'tools_list',
       `MCP for '${input.mcpName}' exposes ${allOperations.length} tools but ALL are non-REST stubs — refusing to generate an empty n8n node.`,
+    );
+  }
+
+  // Inputs left out because only the server's tool acts on them. Said in the notes,
+  // and an entry that left nothing out stops the build: the operation is not in the
+  // node, or the tool no longer has that input, and a list that lies about what it
+  // hides is how a field goes missing without anyone having decided it.
+  const staleServerOnly: string[] = [];
+  for (const [operation, inputs] of Object.entries(serverOnlyInputs)) {
+    const inNode = operations.some((op) => op.name === operation);
+    for (const [name, reason] of Object.entries(inputs)) {
+      if (inNode && inputsLeftOut.get(operation)?.includes(name)) {
+        unsupportedNotes.push(
+          `Input '${name}' of '${operation}' is left out of the n8n node on purpose: ${reason}. See PRODUCT_SERVER_ONLY_INPUTS.`,
+        );
+      } else {
+        staleServerOnly.push(
+          inNode
+            ? `'${name}' of '${operation}' — the tool has no such input any more`
+            : `'${name}' of '${operation}' — '${operation}' is no operation of the node`,
+        );
+      }
+    }
+  }
+  if (staleServerOnly.length > 0) {
+    throw new BuildN8nNodeSpecError(
+      'tools_list',
+      `PRODUCT_SERVER_ONLY_INPUTS for '${input.mcpName}' leaves out inputs that are not there:\n` +
+        staleServerOnly.map((line) => `  - ${line}`).join('\n') +
+        `\nRemove the entry, or correct it: the list has to say exactly what the node hides.`,
     );
   }
 
@@ -1281,6 +1367,25 @@ export async function buildN8nNodeSpec(
         `Each is a tool of the server that is no operation of the node. Read the sentence and give it its n8n wording in ` +
         `templates/n8n-adapter/wording/${input.mcpName}.json (with \`absent\` naming the tool), or — if the tool is one REST call ` +
         `and belongs in the node — ask generation for its marker (docs/n8n-adapter-contract.md, "Generator obligations").`,
+    );
+  }
+
+  // The same for an input left out of the node: no text may still offer it ("Or pass
+  // `fileUrl` and the file is uploaded for you"). An operation that has a field of
+  // that name of its own is, of course, free to name it.
+  const ghostFields = absentInputMentions(
+    operations,
+    [...new Set([...inputsLeftOut.values()].flat())],
+  );
+  if (ghostFields.length > 0) {
+    const where = ghostFields
+      .map((m) => `  - ${m.property === undefined ? `'${m.operation}'` : `the field '${m.property}' of '${m.operation}'`} names '${m.input}'`)
+      .join('\n');
+    throw new BuildN8nNodeSpecError(
+      'node_repository',
+      `The n8n node for '${input.mcpName}' still offers its reader an input it leaves out (PRODUCT_SERVER_ONLY_INPUTS):\n${where}\n` +
+        `Read the sentence and give it its n8n wording in templates/n8n-adapter/wording/${input.mcpName}.json ` +
+        `(with \`absent_property\` naming the input).`,
     );
   }
 

@@ -40,6 +40,9 @@ import type { N8nOperationSpec } from './types.js';
 //                        does not have them. The build FAILS the day one of them is an
 //                        operation of the node: the reason is gone, and the original
 //                        sentence is the right one again.
+//   absent_property      the same for inputs of this operation that the node leaves
+//                        out (PRODUCT_SERVER_ONLY_INPUTS in build-node-spec.ts): the
+//                        build FAILS the day the operation has a field of that name.
 
 const WORDING_DIR = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -60,6 +63,7 @@ const entrySchema = z
     whole: z.boolean().optional(),
     property: z.string().min(1).optional(),
     absent: z.array(z.string().regex(TOOL_NAME_RE)).min(1).optional(),
+    absent_property: z.array(z.string().regex(/^[A-Za-z][A-Za-z0-9_]*$/)).min(1).optional(),
   })
   .strict()
   .refine((e) => !e.whole || e.replace.length > 0, {
@@ -137,11 +141,19 @@ export function applyN8nWording(
             `The sentence it replaced (${JSON.stringify(entry.find)}) is right again: remove the entry, or rewrite it for what the node offers now.`,
         );
       }
+      const fields = [...op.properties, ...(op.additionalFields ?? [])];
+      const fieldsBack = (entry.absent_property ?? []).filter((input) => fields.some((f) => f.name === input));
+      if (fieldsBack.length > 0) {
+        throw new N8nWordingError(
+          `${file} rewords operation '${name}' because it has no field ${fieldsBack.map((f) => `'${f}'`).join(', ')} — and now it does. ` +
+            `The sentence it replaced (${JSON.stringify(entry.find)}) is right again: remove the entry, or rewrite it for what the node offers now.`,
+        );
+      }
       if (entry.property === undefined) {
         op.description = reword(op.description, entry, `operation '${name}'`, target.mcpName);
         continue;
       }
-      const field = [...op.properties, ...(op.additionalFields ?? [])].find((f) => f.name === entry.property);
+      const field = fields.find((f) => f.name === entry.property);
       if (!field) {
         throw new N8nWordingError(
           `${file} rewords the field '${entry.property}' of operation '${name}', which the operation no longer has. Remove the entry.`,
@@ -188,6 +200,40 @@ export function absentToolMentions(
     for (const field of [...op.properties, ...(op.additionalFields ?? [])]) {
       const texts = [field.description, ...(field.options ?? []).map((o) => o.description)];
       for (const tool of new Set(texts.flatMap(named))) mentions.push({ operation: op.name, property: field.name, tool });
+    }
+  }
+  return mentions;
+}
+
+/** A text of the node that names an input the node leaves out. */
+export interface AbsentInputMention {
+  operation: string;
+  /** The field whose description names it; absent when it is the operation's own. */
+  property?: string;
+  input: string;
+}
+
+/**
+ * Every place where the node still offers an input it leaves out: the descriptions of
+ * its operations and of their fields, searched for the names in `absentInputs` as whole
+ * identifiers. An operation that has a field of that name is not searched for it — an
+ * input name is only unique within its operation.
+ */
+export function absentInputMentions(
+  operations: readonly N8nOperationSpec[],
+  absentInputs: Iterable<string>,
+): AbsentInputMention[] {
+  const names = [...absentInputs].filter((n) => /^[A-Za-z][A-Za-z0-9_]*$/.test(n));
+  const mentions: AbsentInputMention[] = [];
+  for (const op of operations) {
+    const fields = [...op.properties, ...(op.additionalFields ?? [])];
+    const searched = names.filter((n) => !fields.some((f) => f.name === n));
+    const named = (text: string | undefined): string[] =>
+      text === undefined ? [] : searched.filter((n) => new RegExp(`(?<![A-Za-z0-9_])${n}(?![A-Za-z0-9_])`).test(text));
+    for (const input of named(op.description)) mentions.push({ operation: op.name, input });
+    for (const field of fields) {
+      const texts = [field.description, ...(field.options ?? []).map((o) => o.description)];
+      for (const input of new Set(texts.flatMap(named))) mentions.push({ operation: op.name, property: field.name, input });
     }
   }
   return mentions;
