@@ -81,16 +81,15 @@ export const distributionConfigSchema = z
     // `icon.svg` + `icon: 'file:icon.svg'`); mcpb/smithery keep using logo_path (PNG).
     logo_svg_path: z.string().min(1).optional(),
     // Dark-theme companion to logo_svg_path, emitted by generation since 2026-07-22 for
-    // all three products. READ-ONLY here and deliberately NOT consumed yet: shipping a
-    // themed pair needs `{light,dark}` support in the n8n templates (Epic 17 item 4,
-    // still cosmetic — the Creator Portal accepted v1.3.1 while reporting
-    // `icon-prefer-themed-variants`, so it is a warning that does not block
-    // verification). It is declared because this object is `.strict()`: without the
-    // field, EVERY read of a product's .distribution.yaml fails with "Unrecognized
-    // key(s) in object: 'logo_svg_dark_path'", which took prep/bump/publish down for all
-    // three products from 2026-07-22 until PR #242's CI run surfaced it on 2026-09-02.
-    // Accepting a field we do not use is the same contract stance as logo_svg_path in
-    // Story 17.1: `.distribution.yaml` is generation's to emit, the pipeline's to read.
+    // all three products. When a product carries both, the n8n node and its credential
+    // declare `icon: { light, dark }` and ship `icon.svg` + `icon.dark.svg` — what
+    // n8n's `icon-prefer-themed-variants` asks for. Generation had its half done in
+    // July; the half that was missing until 2026-12 was ours (the templates).
+    // One lesson stays attached to this field: the object is `.strict()`, and between
+    // 2026-07-22 and 2026-09-02 a `.distribution.yaml` that carried it — before this
+    // schema knew it — failed EVERY read with "Unrecognized key(s) in object:
+    // 'logo_svg_dark_path'", taking prep/bump/publish down for all three products. A
+    // field generation is going to emit has to be declared here BEFORE it propagates.
     logo_svg_dark_path: z.string().min(1).optional(),
     // The product's canonical API host, DECLARED by generation (agreed on #255,
     // 2026-09-15; first propagated with generator @3a1ff12, 2026-11-27). A string

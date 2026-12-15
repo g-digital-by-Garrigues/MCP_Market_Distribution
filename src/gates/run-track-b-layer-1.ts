@@ -9,6 +9,7 @@ import { buildNodeVersionView, dropdownDefaults, isSignInOperation } from '../ad
 import {
   describeN8nScanner,
   loadN8nScanner,
+  tallyLintResult,
   type N8nLintResult,
   type N8nScanner,
 } from '../adapters/n8n-adapter/load-n8n-scanner.js';
@@ -90,6 +91,8 @@ export interface RunTrackBLayer1Options {
    * Story 12.3 (Epic 12).
    */
   skipLinter?: boolean;
+  /** n8n's scanner. Injected by tests; the gate loads the installed one. */
+  loadScanner?: () => Promise<N8nScanner>;
 }
 
 async function fileExists(filePath: string): Promise<boolean> {
@@ -716,12 +719,11 @@ async function checkLanguage(opts: RunTrackBLayer1Options): Promise<TrackBLayer1
 // never set by the pipeline — grep before you reuse it.
 //
 // Deviations live ONLY here, named, with a reason. Anything not on this list blocks.
-const LINTER_RULE_ALLOWLIST: ReadonlyMap<string, string> = new Map([
-  [
-    '@n8n/community-nodes/icon-prefer-themed-variants',
-    'Light/dark icon variants need a second asset and a `.distribution.yaml` field to point at it, and that field is the generator\'s to emit. Reported by the scanner as a warning, which does not fail it anyway. Drop this entry once the themed pair is wired end to end.',
-  ],
-]);
+// It is empty, and that is its normal state. The last entry —
+// `@n8n/community-nodes/icon-prefer-themed-variants` — was here "until the themed pair
+// is wired end to end"; the node now declares `{ light, dark }` when the product ships
+// both logos, so the rule has nothing left to say and no reason to be excused.
+const LINTER_RULE_ALLOWLIST: ReadonlyMap<string, string> = new Map<string, string>([]);
 
 // `n8n-nodes-base/node-class-description-icon-not-svg` used to be allowlisted here,
 // on the grounds that we shipped PNG and had no SVG artwork. Both halves stopped
@@ -729,21 +731,6 @@ const LINTER_RULE_ALLOWLIST: ReadonlyMap<string, string> = new Map([
 // allowlist entry no longer needed is not harmless — it would let a silent
 // regression back to PNG through the gate, which is exactly what the n8n reviewers
 // rejected gocertius and ead-enterprise-suite for.
-
-/**
- * Rule id is the trailing token of a `stylish` violation line; severity is the token
- * after the location. Only `error` blocks — the scanner itself fails on errorCount
- * alone, so treating warnings as blocking would make this gate stricter than the
- * review it is meant to predict.
- */
-function parseLinterViolations(details: string): Array<{ ruleId: string; severity: string }> {
-  const out: Array<{ ruleId: string; severity: string }> = [];
-  for (const line of details.split('\n')) {
-    const m = /\s(error|warning)\s+.*\s((?:@[\w/-]+|[\w-]+)\/[\w-]+)\s*$/.exec(line.trimEnd());
-    if (m?.[1] && m[2]) out.push({ severity: m[1], ruleId: m[2] });
-  }
-  return out;
-}
 
 /**
  * Count the files the scanner will lint: `package.json` plus the shippable sources
@@ -819,7 +806,7 @@ async function checkOfficialLinter(
   // patterns at every scanner version, and knows where each version keeps its code.
   let scanner: N8nScanner;
   try {
-    scanner = await loadN8nScanner();
+    scanner = await (opts.loadScanner ?? loadN8nScanner)();
   } catch (err) {
     return {
       name: 'official_linter',
@@ -872,20 +859,35 @@ async function checkOfficialLinter(
 
   if (result.passed) return { name: 'official_linter', passed: true, inspected };
 
+  // From here on the scanner said NO. Only `error` blocks — the scanner itself fails on
+  // errorCount alone, so treating warnings as blocking would make this gate stricter
+  // than the review it is meant to predict.
   const details = result.details ?? '';
-  const found = parseLinterViolations(details);
-  const blocking = found
-    .filter((v) => v.severity === 'error' && !LINTER_RULE_ALLOWLIST.has(v.ruleId))
-    .map((v) => v.ruleId);
+  const tally = tallyLintResult(result);
+  if (tally.errors.length === 0) {
+    // A failed scan with no error to show for it: the scanner caught its own crash
+    // (it reports that as a failed pass, `incomplete`), or it changed how it reports.
+    // This used to fall through to "nothing blocking → pass". It is the opposite: the
+    // node was not shown to be clean.
+    return {
+      name: 'official_linter',
+      passed: false,
+      inspected,
+      error: gateError('official_linter', {
+        observation: `@n8n/scan-community-package ${scanner.version} reported a failed scan without a single error this gate can read. It said: ${result.message ?? '(nothing)'}${details ? `\n\n${details.slice(0, 2000)}` : ''}`,
+        cause: 'The scanner could not finish the analysis, or it reports its findings in a form this pipeline does not know. Either way the node was not checked, and this gate does not pass what it could not check.',
+        action: `Run it by hand to see the failure: npx @n8n/scan-community-package@${scanner.version} ${absNodeDir}. If its output changed shape, teach tallyLintResult in src/adapters/n8n-adapter/load-n8n-scanner.ts to read it.`,
+      }),
+    };
+  }
+  const blocking = tally.errors.filter((id) => !LINTER_RULE_ALLOWLIST.has(id));
   if (blocking.length === 0) {
-    // Only warnings and/or accepted deviations remain — pass, but say what was
-    // tolerated rather than swallowing it silently.
-    const tolerated = [...new Set(found.map((v) => v.ruleId))];
-    if (tolerated.length > 0) {
-      process.stderr.write(
-        `[official_linter] Passing with non-blocking findings: ${tolerated.join(', ')}\n`,
-      );
-    }
+    // Every error is an accepted deviation — pass, but say what was tolerated rather
+    // than swallowing it silently.
+    const tolerated = [...new Set([...tally.errors, ...tally.warnings])];
+    process.stderr.write(
+      `[official_linter] Passing with accepted deviations: ${tolerated.join(', ')}\n`,
+    );
     return { name: 'official_linter', passed: true, inspected };
   }
 
@@ -899,6 +901,7 @@ async function checkOfficialLinter(
   return {
     name: 'official_linter',
     passed: false,
+    inspected,
     error: gateError('official_linter', {
       observation: `@n8n/scan-community-package ${scanner.version} (${lintedWith}) found ${blocking.length} blocking violation(s):\n${summary}\n\n${details.slice(0, 4000)}`,
       cause: 'The generated n8n node breaks rules the n8n Creator Portal reviews against — it would be rejected on submission.',

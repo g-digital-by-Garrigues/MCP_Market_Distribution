@@ -109,6 +109,61 @@ type ResourceAt = { displayName: string; value: string; operations: N8nOperation
 const byDisplayName = <T extends { displayName: string }>(a: T, b: T): number =>
   a.displayName.localeCompare(b.displayName, 'en');
 
+// --- What an operation is called ---
+//
+// An operation has two names. In the Operation dropdown it sits under its resource,
+// so n8n's guidelines want only the action there — "Create" under Evidence, not
+// "Create Evidence" (rule @n8n/community-nodes/operation-name-repeats-resource). In
+// the actions panel, and as the name a node takes on the canvas, no resource is in
+// view, so that one keeps the object: `action`, from `actionLabel`.
+//
+// The dropdown keeps the whole name when it says more than verb + resource ("Create
+// Evidence Group" under Evidence, "EM Search Evidence" under a manager), and when
+// shortening it would leave two options of one resource with the same name.
+//
+// n8n stores an operation by its `value`, never by these names, so none of this can
+// move what a saved workflow runs. It can move what a dropdown preselects, because
+// that is its first option in alphabetical order: the released-defaults check
+// (`droppedDefaults` in retired-operations.ts) is what would say so.
+
+const ARTICLES: ReadonlySet<string> = new Set(['a', 'an', 'the']);
+
+/** Lower-case singular words: "dossierEvidence" and "Dossier Evidences" give the same. */
+function nameWords(text: string): string[] {
+  return text
+    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+    .split(/[^A-Za-z0-9]+/)
+    .filter((word) => word !== '')
+    .map((word) => word.toLowerCase())
+    .map((word) => (word.length > 3 && word.endsWith('s') && !word.endsWith('ss') ? word.slice(0, -1) : word))
+    .filter((word) => !ARTICLES.has(word));
+}
+
+/** `name` without the resource, when all it says is an action on that resource. */
+export function nameWithinResource(name: string, resource: string): string {
+  const words = name.trim().split(/\s+/);
+  if (words.length < 2) return name;
+  const object = nameWords(words.slice(1).join(' ')).join(' ');
+  return object !== '' && object === nameWords(resource).join(' ') ? words[0]! : name;
+}
+
+/** An operation with the name its `action` carries filled in. */
+const withActionLabel = (op: N8nOperationSpec): N8nOperationSpec => ({
+  ...op,
+  actionLabel: op.actionLabel ?? op.displayName,
+});
+
+/** The operations of one resource, named as its dropdown shows them. */
+export function namedWithinResource(resource: string, operations: readonly N8nOperationSpec[]): N8nOperationSpec[] {
+  const short = operations.map((op) => nameWithinResource(op.displayName, resource));
+  const uses = new Map<string, number>();
+  for (const name of short) uses.set(name, (uses.get(name) ?? 0) + 1);
+  return operations.map((op, i) => ({
+    ...withActionLabel(op),
+    displayName: uses.get(short[i]!) === 1 ? short[i]! : op.displayName,
+  }));
+}
+
 const versionCondition = (versions: readonly number[]): string => `'@version': [${versions.join(', ')}]`;
 
 /** Consecutive runs of versions that share the same key, in ascending order. */
@@ -145,16 +200,16 @@ function resourcesOn(spec: VersionedSpec, version: number): ResourceAt[] {
     }
     target.operations.push(r.operation);
   }
-  for (const r of list) r.operations.sort(byDisplayName);
+  for (const r of list) r.operations = namedWithinResource(r.value, r.operations).sort(byDisplayName);
   return list.sort(byDisplayName);
 }
 
-/** The operations of a flat node on one version. */
+/** The operations of a flat node on one version. No resource above them: whole names. */
 function operationsOn(spec: VersionedSpec, version: number): N8nOperationSpec[] {
   return [
     ...spec.operations,
     ...(spec.retiredOperations ?? []).filter((r) => r.lastVersion >= version).map((r) => r.operation),
-  ];
+  ].map(withActionLabel);
 }
 
 /**
@@ -280,22 +335,24 @@ export function buildNodeVersionView(spec: N8nNodeSpec): NodeVersionView {
       const { value, ...rest } = defaultOn(pins, dropdown, resource, 1, values);
       return { default: value, versions: [1], ...rest };
     };
+    const resources = spec.resources ? resourcesOn(spec, 1) : undefined;
+    const flat = operationsOn(spec, 1);
     return {
       versionLiteral: '1',
       codexNodeVersion: '1.0',
       defaultVersionLine: '',
       retiredHeaderLine: '',
-      resourceDropdowns: spec.resources
+      resourceDropdowns: resources
         ? [
             {
               displayOptionsLine: '',
-              options: spec.resources.map(({ displayName, value }) => ({ displayName, value })),
-              ...only('resource', undefined, spec.resources.map((r) => r.value)),
+              options: resources.map(({ displayName, value }) => ({ displayName, value })),
+              ...only('resource', undefined, resources.map((r) => r.value)),
             },
           ]
         : [],
-      operationDropdowns: spec.resources
-        ? spec.resources.map((r) => ({
+      operationDropdowns: resources
+        ? resources.map((r) => ({
             headLines: resourceHead(r.value, ''),
             operations: r.operations,
             resource: r.value,
@@ -304,8 +361,8 @@ export function buildNodeVersionView(spec: N8nNodeSpec): NodeVersionView {
         : [
             {
               headLines: '',
-              operations: spec.operations,
-              ...only('operation', undefined, spec.operations.map((o) => o.name)),
+              operations: flat,
+              ...only('operation', undefined, flat.map((o) => o.name)),
             },
           ],
       fieldOperations,

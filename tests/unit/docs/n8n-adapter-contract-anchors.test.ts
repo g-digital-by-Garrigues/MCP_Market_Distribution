@@ -45,6 +45,7 @@ const FILES: Readonly<Record<string, string>> = {
   'n8n-mirror.ts': 'src/adapters/n8n-adapter/n8n-mirror.ts',
   'n8n-wording.ts': 'src/adapters/n8n-adapter/n8n-wording.ts',
   'sync-n8n-mirror.ts': 'src/adapters/n8n-adapter/sync-n8n-mirror.ts',
+  'load-n8n-scanner.ts': 'src/adapters/n8n-adapter/load-n8n-scanner.ts',
 };
 
 // `file#token` inside a single backtick span. The file part must end in .ts or

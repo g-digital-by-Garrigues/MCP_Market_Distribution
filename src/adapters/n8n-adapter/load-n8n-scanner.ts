@@ -20,12 +20,67 @@ import { SOURCE_FILE_PATTERNS_FALLBACK } from './scanner-source-file-patterns.js
 // `SOURCE_FILE_PATTERNS` exists from 0.29.x; below that the fallback literal stands
 // in for it (see its own docs).
 
+/** One error of a failed pass, as scanner 1.x hands it over. */
+export interface N8nLintFinding {
+  file?: string;
+  line?: number;
+  column?: number;
+  /** `null` for what ESLint raises itself, a parse error for one. */
+  rule: string | null;
+  message?: string;
+}
+
 /** What one lint pass over a directory reports. */
 export interface N8nLintResult {
   passed: boolean;
   message?: string;
   /** ESLint's `stylish` output — errors and warnings — present only on a failed pass. */
   details?: string;
+  /** 1.x only: the errors (never the warnings) of a failed pass. */
+  findings?: N8nLintFinding[];
+  /** 1.x only: the scanner caught its own crash and reports it as a failed pass. */
+  incomplete?: boolean;
+}
+
+/** What a failed pass found, by severity — one rule id per finding. */
+export interface N8nLintTally {
+  errors: string[];
+  warnings: string[];
+}
+
+/** The id a finding is counted under when ESLint names no rule for it. */
+export const NO_RULE = '(no rule)';
+
+/**
+ * Read what a failed pass found.
+ *
+ * Errors come from the scanner's own structured list when it gives one (1.x), and
+ * from the `stylish` text otherwise (0.x) — warnings only ever exist in the text.
+ *
+ * The text is read by POSITION — `line:col  severity  message  rule` — and not by the
+ * shape of the rule id. The gate used to recognise an id only when it carried a
+ * plugin prefix (`plugin/rule`), so an error from a core ESLint rule was not seen at
+ * all: n8n's scan sets `no-console` to `error`, and a node with a `console.log` in it
+ * was reported clean by this pipeline while n8n's tool rejected it. An error whose
+ * rule cannot be read is still an error; it is counted under `NO_RULE`.
+ *
+ * An empty `errors` on a failed pass is therefore meaningful: the scanner failed for
+ * a reason that is not a finding (it reports its own crashes that way). Callers must
+ * treat that as a failure, never as "nothing blocking".
+ */
+export function tallyLintResult(result: Pick<N8nLintResult, 'details' | 'findings'>): N8nLintTally {
+  const fromText: N8nLintTally = { errors: [], warnings: [] };
+  for (const line of (result.details ?? '').split('\n')) {
+    const m = /^\s*\d+:\d+\s+(error|warning)\s+(.*)$/.exec(line.trimEnd());
+    if (!m?.[1]) continue;
+    // stylish separates columns with two spaces; the rule id is the last column.
+    const rule = /\s{2,}(\S+)$/.exec(m[2] ?? '')?.[1] ?? NO_RULE;
+    (m[1] === 'error' ? fromText.errors : fromText.warnings).push(rule);
+  }
+  if (Array.isArray(result.findings)) {
+    return { errors: result.findings.map((f) => f.rule ?? NO_RULE), warnings: fromText.warnings };
+  }
+  return fromText;
 }
 
 export interface N8nScanner {

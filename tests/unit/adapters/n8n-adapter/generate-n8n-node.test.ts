@@ -278,6 +278,104 @@ describe('generateN8nNode', () => {
     }
   });
 
+  describe('light and dark icon (n8n icon-prefer-themed-variants)', () => {
+    async function withLogos<T>(run: (light: string, dark: string) => Promise<T>): Promise<T> {
+      const tmp = await fs.mkdtemp(path.join(os.tmpdir(), 'n8n-logo-themed-'));
+      const light = path.join(tmp, 'logo.svg');
+      const dark = path.join(tmp, 'logo.dark.svg');
+      await fs.writeFile(light, '<svg xmlns="http://www.w3.org/2000/svg"><!-- light --></svg>');
+      await fs.writeFile(dark, '<svg xmlns="http://www.w3.org/2000/svg"><!-- dark --></svg>');
+      try {
+        return await run(light, dark);
+      } finally {
+        await fs.rm(tmp, { recursive: true, force: true });
+      }
+    }
+
+    function themedSpec(): N8nNodeSpec {
+      const spec = sampleSpec();
+      spec.iconBundled = true;
+      spec.iconFile = 'icon.svg';
+      spec.iconDarkFile = 'icon.dark.svg';
+      return spec;
+    }
+
+    it('declares { light, dark } on the node and on the credential, and ships both files next to each', async () => {
+      await withLogos(async (light, dark) => {
+        const result = await generateN8nNode({
+          spec: themedSpec(),
+          outputDir,
+          sourceLogoAbsPath: light,
+          sourceLogoDarkAbsPath: dark,
+        });
+        for (const file of [
+          'nodes/MultiTool/icon.svg',
+          'nodes/MultiTool/icon.dark.svg',
+          'credentials/icon.svg',
+          'credentials/icon.dark.svg',
+        ]) {
+          expect(result.filesWritten).toContain(file);
+        }
+        // Each file is the right artwork, not the light one copied twice.
+        expect(await fs.readFile(path.join(outputDir, 'nodes', 'MultiTool', 'icon.dark.svg'), 'utf8')).toContain('<!-- dark -->');
+        expect(await fs.readFile(path.join(outputDir, 'credentials', 'icon.dark.svg'), 'utf8')).toContain('<!-- dark -->');
+        expect(await fs.readFile(path.join(outputDir, 'nodes', 'MultiTool', 'icon.svg'), 'utf8')).toContain('<!-- light -->');
+
+        const node = await fs.readFile(path.join(outputDir, 'nodes', 'MultiTool', 'MultiTool.node.ts'), 'utf8');
+        const cred = await fs.readFile(path.join(outputDir, 'credentials', 'MultiToolApi.credentials.ts'), 'utf8');
+        expect(node).toContain("icon: { light: 'file:icon.svg', dark: 'file:icon.dark.svg' },");
+        expect(cred).toContain("icon = { light: 'file:icon.svg', dark: 'file:icon.dark.svg' } as const;");
+        expect(node).not.toContain("icon: 'file:icon.svg'");
+      });
+    });
+
+    it('refuses to render a node that points at a dark icon nobody gave it', async () => {
+      // The single icon is best-effort (a missing logo leaves the node without one).
+      // This is not: the templates already reference the file.
+      await withLogos(async (light) => {
+        await expect(
+          generateN8nNode({ spec: themedSpec(), outputDir, sourceLogoAbsPath: light }),
+        ).rejects.toThrow(/declares a dark icon \(icon\.dark\.svg\) but no dark logo was given/);
+      });
+    });
+
+    it('refuses when the dark logo it was given is not on disk', async () => {
+      await withLogos(async (light, dark) => {
+        await fs.rm(dark);
+        await expect(
+          generateN8nNode({ spec: themedSpec(), outputDir, sourceLogoAbsPath: light, sourceLogoDarkAbsPath: dark }),
+        ).rejects.toThrow(/ENOENT/);
+      });
+    });
+
+    it('keeps the single icon when the product has no dark variant', async () => {
+      await withLogos(async (light, dark) => {
+        const spec = themedSpec();
+        delete spec.iconDarkFile;
+        // A dark logo handed over without the spec asking for it is not shipped.
+        const result = await generateN8nNode({ spec, outputDir, sourceLogoAbsPath: light, sourceLogoDarkAbsPath: dark });
+        expect(result.filesWritten).not.toContain('nodes/MultiTool/icon.dark.svg');
+        const node = await fs.readFile(path.join(outputDir, 'nodes', 'MultiTool', 'MultiTool.node.ts'), 'utf8');
+        expect(node).toContain("icon: 'file:icon.svg',");
+      });
+    });
+  });
+
+  it("writes an operation's action from its action label, not from the name its dropdown shows", async () => {
+    // A multi-manager product prefixes the dropdown name with the manager's initials.
+    // n8n's own autofix writes `action` in sentence case, which turned the prefix into
+    // "Em assign case file relationship" in the actions panel.
+    const spec = sampleSpec();
+    spec.operations[0] = { ...spec.operations[0]!, displayName: 'EM Get Widget', actionLabel: 'Get Widget' };
+    await generateN8nNode({ spec, outputDir });
+    const node = await fs.readFile(path.join(outputDir, 'nodes', 'MultiTool', 'MultiTool.node.ts'), 'utf8');
+    expect(node).toContain('name: "EM Get Widget"');
+    expect(node).toContain('action: "Get Widget"');
+    expect(node).not.toContain('action: "EM Get Widget"');
+    // An operation without one keeps using its name.
+    expect(node).toContain('action: "List Widgets"');
+  });
+
   it('package.json has zero runtime deps (n8n Verified) and no source-MCP devDep (REST-direct, Epic 12)', async () => {
     await generateN8nNode({ spec: sampleSpec(), outputDir });
     const pkg = JSON.parse(await fs.readFile(path.join(outputDir, 'package.json'), 'utf8')) as {
@@ -758,10 +856,17 @@ describe('generateN8nNode — user-key credential imports (n8n review 2026-07)',
       expect(node).toContain(`{ name: ${JSON.stringify(resource.displayName)}, value: '${resource.value}' }`);
       for (const op of resource.operations) {
         expect(node).toContain(`description: ${JSON.stringify(op.description)}`);
-        expect(node).toContain(`name: ${JSON.stringify(op.displayName)}`);
+        // The whole name is what the actions panel and the canvas show.
         expect(node).toContain(`action: ${JSON.stringify(op.displayName)}`);
       }
     }
+    // Under its resource the dropdown shows the action alone: the resource is the
+    // field right above it (n8n's operation-name-repeats-resource).
+    expect(node).toContain('name: "Get"');
+    expect(node).toContain('name: "List"');
+    expect(node).toContain('name: "Seal"');
+    expect(node).not.toContain('name: "Get Widget"');
+    expect(node).not.toContain('name: "Seal Dossier"');
     // And the node class description is the spec's, verbatim.
     expect(node).toContain(`description: ${JSON.stringify(spec.description)}`);
   });

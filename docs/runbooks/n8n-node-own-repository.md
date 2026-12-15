@@ -217,42 +217,40 @@ had not worked from n8n since it was added, and it was the rewording that found 
 
 ## Open — raise with Hugo, do not decide
 
-- **n8n's lint reports warnings that nobody has raised.** None blocks, and n8n accepted
-  nodes that carried them. On the three nodes as published, with n8n's `stable` rules
-  (GoCertius / Suite / EAD Factory): `open-ended-node-fields` 67 / 62 / 40 (an optional
-  JSON field), `operation-name-repeats-resource` 30 / 35 / 0 ("Create Evidence" under
-  the resource Evidence), `credential-unnecessary-password` 1 / 1 / 0,
-  `icon-prefer-themed-variants` 1 / 1 / 1. n8n's next release adds
-  `non-required-fields-in-collection` 148 / 144 / 95 (an optional field outside
-  "Additional Fields"). All of them come from how the node is generated, so they are one
-  decision for the three products, and a rule that is a warning today can be an error
-  later: the table is in "Which scanner version the `official_linter` gate runs" in the
-  contract.
-- **The gate lints the node's source; n8n lints the source and the compiled package.**
-  Where the gate runs there is no compiled tree. The three published packages pass
-  n8n's own tool on both, so nothing is wrong today, but a rule that only fires on the
-  compiled `.js` would be seen after publishing (step 8), not before.
-- **EAD Factory's node cannot send a notice.** It prepares one (request, documents,
-  recipients), reads its status and gets its certificate, but "send" is not a single
-  REST call on that platform, so the node does not offer it. Its README says "prepare",
-  not "send"; the package description generation declares says "send certified
-  notifications". Generation's text: raise it, do not reword it here.
+- **Two of n8n's lint warnings stay, and one of them is a decision.** With n8n's `stable`
+  rules the three nodes carry 68 / 63 / 40 warnings (GoCertius / Suite / EAD Factory),
+  down from 99 / 99 / 41; none blocks, and n8n accepted nodes that carried them.
+  - `credential-unnecessary-password` (1 / 1 / 0): a false positive on the User Key
+    field. Nothing to do.
+  - `open-ended-node-fields` (67 / 62 / 40): every optional JSON field shown outside
+    "Additional Fields" — in GoCertius and the Suite, almost all of them the `page` /
+    `filter` / `order` of the list operations. Moving them changes where n8n stores
+    their value, so it needs a new node version, and the old versions would keep the
+    warning; and which fields may be hidden is an allowlist on purpose, because EAD
+    Factory's schemas declare as optional fields its API requires. n8n's next release
+    adds `non-required-fields-in-collection` (148 / 144 / 95), which asks for the same
+    thing of every optional field. Whether to do it, and when, is Hugo's; it needs
+    truthful `required` from generation first. The reasoning is in "Which scanner
+    version the `official_linter` gate runs" in the contract.
+- **EAD Factory's node does not offer "send" for a notice — and it could.** It prepares
+  one (request, documents, recipients), reads its status and gets its certificate. This
+  runbook used to say "send is not a single REST call on that platform". That was
+  wrong, and written without reading the code: generation's `notification_request_send`
+  makes one call, `POST /api/v1/private/notifications/requests/{requestId}/activate`,
+  and then waits for the result by polling. The node lacks it only because that custom
+  tool carries no `// n8n-http:` annotation. Asked of generation: the annotation, with
+  a description that is true for both a server that waits and a node that does not.
+  Until then the README says "prepare", not "send"; the package description generation
+  declares says "send certified notifications".
 - Several of EAD Factory's descriptions send the reader to tools the node does not have
-  (`evidence_create_sealed`, `signature_request_full`, "the composite tools"). They do
-  not say "MCP", so the build accepts them. Generation's text, same as above.
-- **What the look in n8n's editor found** (2026-12-14, Suite 2.1.2 and EAD Factory 1.5.1;
-  the look itself is in "Closed"). Three things, none of them a fault of these versions:
-  - the panel that lists a node's actions writes EAD Factory's as "Em assign case file
-    relationship", "Sm …", "Nm …": the operation is named "EM Assign Case
-    File Relationship", and n8n's own rule for that label, which the build applies with
-    `fix`, lower-cases everything after the first letter. The dropdown inside the node
-    shows the name as it is;
-  - several of EAD Factory's notice descriptions tell the reader to continue with
-    `notification_request_send`, which the node does not have (see the next point);
-  - the local n8n says "Package version 1.5.0" (and 2.1.1 for the other two) while
-    1.5.1, 2.1.2 and 2.1.3 are what is installed: the upgrades were done with `npm
-    install` inside the container, which n8n's own record of community packages does not
-    see. To read the installed version, look at `nodes/package.json` in the container.
+  (`notification_request_send`, `evidence_create_sealed`, `signature_request_full`,
+  "the composite tools"). They do not say "MCP", so the build accepts them. Generation's
+  text: the first is solved by the point above, the rest are asked of generation.
+- **The local n8n shows an older package version than the one installed** (seen
+  2026-12-14): "Package version 1.5.0" (and 2.1.1 for the other two) while 1.5.1, 2.1.2
+  and 2.1.3 are what runs. The upgrades were done with `npm install` inside the
+  container, which n8n's own record of community packages does not see. To read the
+  installed version, look at `nodes/package.json` in the container.
 - **Smithery accepts none of the three** — pending fix, #285. GoCertius and the Suite
   get a 403 (Smithery removed updates by this path); EAD Factory is refused before that,
   with `400 Invalid config schema: cannot have more than 20 properties`: the pipeline
@@ -272,6 +270,33 @@ had not worked from n8n since it was added, and it was the rewording that found 
 
 ## Closed since this was written
 
+- **The gate now lints what n8n lints, and believes the answer** (2026-12-15; Hugo:
+  "pues hagamos lo mismo"). The compile step builds the node and runs n8n's rules over
+  `package.json` and every `.js` npm would publish — the second leg of n8n's review,
+  which until now was only seen after publishing. Doing it turned up a hole in the
+  first leg: an error from a rule without a plugin prefix (`no-console`, which n8n
+  sets to `error`), or a scan n8n's tool could not finish, was read as "nothing
+  blocking" and passed. Both now fail, with tests on known-bad trees. Rules 10 and 11
+  of "What the gate enforces" in the contract.
+- **Three of the lint warnings** (2026-12-15; Hugo: "si podemos dejarlo bien
+  arreglémoslo"). Under its resource an operation is named by its action ("Create"
+  under Evidence; the whole name stays as the action); the node and its credential
+  declare a light and a dark icon; and the actions panel no longer reads "Em assign case
+  file relationship" for EAD Factory, because the action goes without the manager's
+  initials. No dropdown default moved. The dark icon had been waiting on us since July:
+  generation shipped both logos then (generator issue #86). They reach users with each
+  product's next node version; nothing is published for them alone. Rules 8 and 9.
+- **A tool's REST annotation is read from its whole opening comment** (2026-12-15).
+  The adapter read the first 8 lines of each tool file. `session_info` had been out of
+  the GoCertius and Suite nodes since September because its annotation sat on line 9,
+  and generation's next propagation moves `dossier_certify`'s to line 10: the build
+  refused it in a rehearsal. `session_info` now stays out by a written decision instead
+  of by accident. "Generator obligations", item 1, in the contract.
+- **A failed install in the compile step says why** (2026-12-15). On 2026-12-14 three
+  runs failed in the same minute with a report made of deprecation warnings; a re-run
+  passed and the cause was never seen. The report now carries the end of each output
+  stream. The step also installs without dependency build scripts, which it never
+  needed.
 - **The gate's copy of n8n's lint was months old** (2026-12-14; Hugo: "actualiza la
   versión fijada y a medir"). It ran scanner `0.27.1` (rules `0.25.0`) against n8n's
   `stable` `1.5.1`, and passed a node n8n's current lint failed. It now follows n8n's

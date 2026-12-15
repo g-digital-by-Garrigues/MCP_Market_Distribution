@@ -4,6 +4,8 @@ import { describe, expect, it } from 'vitest';
 import {
   describeN8nScanner,
   loadN8nScanner,
+  NO_RULE,
+  tallyLintResult,
 } from '../../../../src/adapters/n8n-adapter/load-n8n-scanner.js';
 import { SOURCE_FILE_PATTERNS_FALLBACK } from '../../../../src/adapters/n8n-adapter/scanner-source-file-patterns.js';
 
@@ -37,6 +39,56 @@ describe("loading n8n's scanner", () => {
     const config = (await scanner.buildScanConfig()) as Array<{ rules?: Record<string, unknown> }>;
     const rules = new Set(config.flatMap((block) => Object.keys(block.rules ?? {})));
     expect(rules.has('@n8n/community-nodes/no-hardcoded-secrets')).toBe(true);
+  });
+});
+
+describe('reading what a failed scan found', () => {
+  const STYLISH = [
+    '',
+    '/tmp/node/nodes/X/X.node.ts',
+    '   570:7  warning  Optional JSON fields can hide configuration. Use typed parameters instead  @n8n/community-nodes/open-ended-node-fields',
+    '  3470:1  error    Unexpected console statement                                               no-console',
+    "    12:3  error    The icon must be an SVG                                                    n8n-nodes-base/node-class-description-icon-not-svg",
+    '',
+    '✖ 3 problems (2 errors, 1 warning)',
+    '',
+  ].join('\n');
+
+  it('counts an error from a rule WITHOUT a plugin prefix', () => {
+    // The defect this function replaces: the gate recognised a rule id only in the
+    // form `plugin/rule`, so `no-console` — which n8n's scan sets to `error` — was not
+    // seen, the list of blocking findings came out empty, and a node n8n's tool
+    // rejects was reported clean.
+    const tally = tallyLintResult({ details: STYLISH });
+    expect(tally.errors).toEqual(['no-console', 'n8n-nodes-base/node-class-description-icon-not-svg']);
+    expect(tally.warnings).toEqual(['@n8n/community-nodes/open-ended-node-fields']);
+  });
+
+  it("prefers the scanner's own structured errors, and still reads the warnings from the text", () => {
+    const tally = tallyLintResult({
+      details: STYLISH,
+      findings: [
+        { file: 'nodes/X/X.node.ts', line: 3470, column: 1, rule: 'no-console', message: 'Unexpected console statement' },
+        { file: 'nodes/X/X.node.ts', line: 12, column: 3, rule: 'n8n-nodes-base/node-class-description-icon-not-svg', message: '…' },
+      ],
+    });
+    expect(tally.errors).toEqual(['no-console', 'n8n-nodes-base/node-class-description-icon-not-svg']);
+    expect(tally.warnings).toHaveLength(1);
+  });
+
+  it('counts an error ESLint raises itself, which names no rule', () => {
+    expect(tallyLintResult({ findings: [{ rule: null, message: 'Parsing error: Unexpected token' }] }).errors).toEqual([NO_RULE]);
+    expect(tallyLintResult({ details: '/tmp/x.js\n  1:1  error  Parsing error: Unexpected token\n' }).errors).toEqual([NO_RULE]);
+  });
+
+  it('finds nothing in a failed scan that carries no finding — which a caller must treat as a failure', () => {
+    // What the scanner returns when it catches its own crash: passed:false, a message,
+    // no details, no findings.
+    expect(tallyLintResult({})).toEqual({ errors: [], warnings: [] });
+  });
+
+  it('does not mistake the summary line for a finding', () => {
+    expect(tallyLintResult({ details: '✖ 3 problems (2 errors, 1 warning)\n' })).toEqual({ errors: [], warnings: [] });
   });
 });
 

@@ -95,6 +95,16 @@ export interface N8nOperationSpec {
   name: string;
   /** Title-case label shown in n8n's Operation dropdown. */
   displayName: string;
+  /**
+   * What the operation is called where no resource is in view — n8n's actions panel,
+   * the name a node takes on the canvas: verb and object ("Create Evidence"), which
+   * n8n's own autofix then writes in sentence case. Separate from `displayName`
+   * because the dropdown sits under its resource and names only the action there
+   * (see `nameWithinResource` in version-view.ts), and because a multi-manager
+   * product prefixes `displayName` with the manager's initials, which sentence case
+   * turned into "Em assign case file relationship". Absent: `displayName` is used.
+   */
+  actionLabel?: string;
   /** Concise description (≤ 1 sentence) shown beneath the dropdown. */
   description: string;
   /** Properties scoped to this operation (already tagged with showForOperation=name). */
@@ -366,6 +376,14 @@ export interface N8nNodeSpec {
    * `icon.png` (back-compat) when unset. Only meaningful alongside `iconBundled`.
    */
   iconFile?: string;
+  /**
+   * Destination filename of the icon's dark-theme variant (`icon.dark.svg`). Set when
+   * `.distribution.yaml` carries both `logo_svg_path` and `logo_svg_dark_path`; the
+   * node and its credential then declare `icon: { light, dark }`, which is what n8n
+   * asks for (rule `@n8n/community-nodes/icon-prefer-themed-variants`). Absent: one
+   * icon for both themes, as before. Only meaningful alongside `iconBundled`.
+   */
+  iconDarkFile?: string;
   /**
    * Default (production) API base URL, as declared by generation in
    * `.distribution.yaml#api_base_url`. Used as the default in the credential

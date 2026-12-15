@@ -350,6 +350,7 @@ export async function runAdapterBuild(opts: RunAdapterBuildOptions): Promise<Ada
   //    source-side filesystem and stays out of the spec to keep it
   //    IO-pure for unit tests.
   let sourceLogoAbsPath: string | undefined;
+  let sourceLogoDarkAbsPath: string | undefined;
   if (spec.iconBundled) {
     const distribution = await loadDistributionConfig(repoRoot, opts.mcpName);
     // n8n review (2026-07): prefer the SVG (logo_svg_path) when generation ships one;
@@ -359,11 +360,15 @@ export async function runAdapterBuild(opts: RunAdapterBuildOptions): Promise<Ada
     if (logoRel) {
       sourceLogoAbsPath = path.resolve(packageDir, logoRel);
     }
+    if (spec.iconDarkFile && distribution.logo_svg_dark_path) {
+      sourceLogoDarkAbsPath = path.resolve(packageDir, distribution.logo_svg_dark_path);
+    }
   }
   await generateN8nNode({
     spec,
     outputDir,
     ...(sourceLogoAbsPath ? { sourceLogoAbsPath } : {}),
+    ...(sourceLogoDarkAbsPath ? { sourceLogoDarkAbsPath } : {}),
     ...(spec.nodeRepoUrl ? { sourceLicenseAbsPath: path.join(packageDir, 'LICENSE') } : {}),
   });
 

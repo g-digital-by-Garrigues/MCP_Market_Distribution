@@ -128,6 +128,13 @@ export interface GenerateN8nNodeOptions {
    */
   sourceLogoAbsPath?: string;
   /**
+   * Absolute path to the logo's dark-theme variant. Copied next to the icon as
+   * `spec.iconDarkFile` when the spec declares one. Unlike the icon itself this is
+   * not best-effort: a spec that declares a dark icon makes the node reference it, so
+   * a missing file fails the build instead of shipping a broken reference.
+   */
+  sourceLogoDarkAbsPath?: string;
+  /**
    * Absolute path to the source MCP's LICENSE. Written into the tree only for a node
    * with its own repository (`spec.nodeRepoUrl`), where the README's licence link has
    * to resolve at the repository root.
@@ -439,6 +446,20 @@ export async function generateN8nNode(opts: GenerateN8nNodeOptions): Promise<Gen
         filesWritten.push(iconRel);
       } catch (err) {
         if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err;
+      }
+    }
+    if (spec.iconDarkFile) {
+      if (!opts.sourceLogoDarkAbsPath) {
+        throw new Error(
+          `The node of '${spec.nodeName}' declares a dark icon (${spec.iconDarkFile}) but no dark logo was given to copy. It comes from .distribution.yaml#logo_svg_dark_path.`,
+        );
+      }
+      for (const dir of [path.posix.join('nodes', spec.className), 'credentials']) {
+        const rel = path.posix.join(dir, spec.iconDarkFile);
+        await fs.mkdir(path.dirname(path.join(outputDir, rel)), { recursive: true });
+        // No ENOENT escape here: the templates already reference this file.
+        await fs.copyFile(opts.sourceLogoDarkAbsPath, path.join(outputDir, rel));
+        filesWritten.push(rel);
       }
     }
     filesWritten.sort((a, b) => a.localeCompare(b));

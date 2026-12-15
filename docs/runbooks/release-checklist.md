@@ -16,16 +16,15 @@ The six failure modes we've already hit:
 - **n8n adapter template/src changes not verified locally** (2026-05-28, Epic 12; recurred twice in 2026-07-16 Epic 13 releases): the generated node's `tsc` errors are only caught by Track B Layer 2 (compile), which runs **only on a real publish of a not-yet-published version**. EAD Factory v1.2.0 shipped the MCP server to all 7 stores but the node failed to compile (`TS2872` — `QUERY_PARAM_STYLE` went always-truthy once `query_param_style: flat` was set), forcing a v1.2.1 recovery. The v1.2.0 fix then broke the *single-API* case (`'' === 'flat'` → `TS2367`), caught on gocertius **before** tagging by the check below. **The verification must replicate the gate EXACTLY** — a loose check hides the error:
   - ❌ `ts.transpileModule` does not typecheck at all.
   - ❌ `npm install` + `tsc --strict false` (or a `tsc` that can't resolve `n8n-workflow` + `@types/node`) does not raise `TS2872`/`TS2367` and floods you with false module errors.
-  - ✅ Replicate Track B L2: **`pnpm install --no-frozen-lockfile`** then **`./node_modules/.bin/tsc --noEmit`** (strict, deps resolved) in the generated node dir. Run it for EACH product — a single-API product (gocertius/ead-es) and a multi-manager one (ead-factory) exercise different template branches.
+  - ✅ Run the gate itself — the same command the publish runs — on the generated node dir. Run it for EACH product: a single-API product (gocertius/ead-es) and a multi-manager one (ead-factory) exercise different template branches.
   ```bash
   # 1. Generate the adapter for a real MCP (requires built MCP dist):
   pnpm tsx src/adapters/n8n-adapter/run-adapter-build.ts <mcp_name> <version> <package_dir> /tmp/adapter-check
-  # 2. Compile it the way the gate does — pnpm (not npm), strict tsc, deps resolved:
-  cd /tmp/adapter-check && pnpm install --no-frozen-lockfile >/dev/null 2>&1
-  ./node_modules/.bin/tsc --noEmit && echo "EXIT 0 — clean"
-  # (run tsc separately from install: pnpm install exits non-zero on the isolated-vm
-  #  ignored-build warning, which is not a compile error.)
+  # 2. Layer 2 as the publish runs it: install, strict tsc, the node's own build, and
+  #    n8n's rules over what npm would publish. Exit 0 and four checks passed.
+  pnpm tsx src/gates/run-track-b-layer-2.ts <mcp_name> /tmp/adapter-check
   ```
+  Until 2026-12-15 this step was two commands typed by hand, because the gate could not run on a machine with a current pnpm: its install built the native modules n8n's tooling drags in, and pnpm ≥ 10 refuses an install that leaves them unbuilt. The gate installs with `--ignore-scripts` now (it never needed them), so what you run locally is the gate, not an imitation of it.
 
 ## Pre-release checklist
 

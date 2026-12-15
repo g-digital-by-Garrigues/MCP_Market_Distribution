@@ -59,6 +59,7 @@ export function snapshotRetiredOperation(
     operation: {
       name: op.name,
       displayName: op.displayName,
+      ...(op.actionLabel ? { actionLabel: op.actionLabel } : {}),
       description: op.description,
       properties: op.properties,
       ...(op.additionalFields ? { additionalFields: op.additionalFields } : {}),
