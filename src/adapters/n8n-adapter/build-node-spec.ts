@@ -450,6 +450,29 @@ interface ToolHttpInfo {
   customAnnotation: boolean;
   isStub?: boolean;
   stubSuffix?: string;
+  /** Inputs the tool's source declares as acted on by the server only (see below). */
+  declaredServerOnly: string[];
+}
+
+// Generation declares, in the comment a tool opens with, the inputs its REST call does
+// not take: `// mcp-only-inputs: <name>[, <name>…]` (its DOWNSTREAM_CONTRACT.md, since
+// its commit 9afe585, 2026-12-15; its own gate fails on a marked tool with an input
+// that is neither part of the call nor declared). The node does not take its list of
+// hidden inputs from that line — PRODUCT_SERVER_ONLY_INPUTS is the pipeline's, because
+// hiding a field goes with rewording the texts that offer it, and that is read and
+// approved here. The line is read to hold the two lists together: an input generation
+// declares and the pipeline's list does not name stops the build (it would be a field
+// that does nothing — the "File URL" of 2.1.3 / 2.1.2).
+const MCP_ONLY_INPUTS_RE = /^\s*\/\/\s*mcp-only-inputs:\s*([A-Za-z_$][\w$]*(?:\s*,\s*[A-Za-z_$][\w$]*)*)\s*$/;
+
+/** The inputs a tool source declares `mcp-only-inputs`, from its opening comment. */
+export function declaredServerOnlyInputs(content: string): string[] {
+  const names: string[] = [];
+  for (const line of leadingComment(content).split('\n')) {
+    const m = MCP_ONLY_INPUTS_RE.exec(line);
+    if (m?.[1]) names.push(...m[1].split(',').map((n) => n.trim()));
+  }
+  return [...new Set(names)];
 }
 
 async function readToolHttpInfo(packageDir: string, toolName: string): Promise<ToolHttpInfo> {
@@ -457,6 +480,7 @@ async function readToolHttpInfo(packageDir: string, toolName: string): Promise<T
   try {
     const content = await fs.readFile(toolFile, 'utf8');
     const headerLines = leadingComment(content);
+    const declaredServerOnly = declaredServerOnlyInputs(content);
     const sourced = SOURCED_RE.exec(headerLines);
     if (sourced?.[1] && sourced?.[2]) {
       return {
@@ -464,6 +488,7 @@ async function readToolHttpInfo(packageDir: string, toolName: string): Promise<T
         httpUrlTemplate: sourced[2].trim(),
         customAnnotation: false,
         stubSuffix: '',
+        declaredServerOnly,
       };
     }
     const manual = N8N_HTTP_RE.exec(headerLines);
@@ -473,6 +498,7 @@ async function readToolHttpInfo(packageDir: string, toolName: string): Promise<T
         httpUrlTemplate: manual[2].trim(),
         customAnnotation: true,
         stubSuffix: '',
+        declaredServerOnly,
       };
     }
   } catch {
@@ -484,6 +510,7 @@ async function readToolHttpInfo(packageDir: string, toolName: string): Promise<T
     customAnnotation: true,
     isStub: true,
     stubSuffix: ', stub: true',
+    declaredServerOnly: [],
   };
 }
 
@@ -1236,6 +1263,8 @@ export async function buildN8nNodeSpec(
   const serverOnlyInputs = input.serverOnlyInputs ?? PRODUCT_SERVER_ONLY_INPUTS[input.mcpName] ?? {};
   /** Inputs really left out, as `operation` → names. */
   const inputsLeftOut = new Map<string, string[]>();
+  /** Inputs generation declares `mcp-only-inputs`, as `tool` → names. */
+  const declaredByGeneration = new Map<string, string[]>();
   for (const tool of probe.tools_list) {
     // httpInfo first: splitAdditionalFields needs the URL template to keep path
     // params top-level (Story 13.2b).
@@ -1248,6 +1277,7 @@ export async function buildN8nNodeSpec(
       serverOnlyInputs[tool.name],
     );
     if (leftOut.length > 0) inputsLeftOut.set(tool.name, leftOut);
+    if (httpInfo.declaredServerOnly.length > 0) declaredByGeneration.set(tool.name, httpInfo.declaredServerOnly);
     allOperations.push({
       ...op,
       httpMethod: httpInfo.httpMethod,
@@ -1319,6 +1349,25 @@ export async function buildN8nNodeSpec(
       `PRODUCT_SERVER_ONLY_INPUTS for '${input.mcpName}' leaves out inputs that are not there:\n` +
         staleServerOnly.map((line) => `  - ${line}`).join('\n') +
         `\nRemove the entry, or correct it: the list has to say exactly what the node hides.`,
+    );
+  }
+
+  // The other half: an input generation declares as the server's own, on an operation
+  // of the node, that the list above does not name. The node would show it as a field
+  // and it would do nothing.
+  const undeclaredHere: string[] = [];
+  for (const op of operations) {
+    for (const name of declaredByGeneration.get(op.name) ?? []) {
+      if (!(name in (serverOnlyInputs[op.name] ?? {}))) undeclaredHere.push(`'${name}' of '${op.name}'`);
+    }
+  }
+  if (undeclaredHere.length > 0) {
+    throw new BuildN8nNodeSpecError(
+      'tools_list',
+      `Generation declares inputs the REST call does not take (// mcp-only-inputs:) that the n8n node for '${input.mcpName}' still shows as fields:\n` +
+        undeclaredHere.map((line) => `  - ${line}`).join('\n') +
+        `\nThe server acts on them in its own code; in the node they would do nothing. Add each to PRODUCT_SERVER_ONLY_INPUTS with its reason, ` +
+        `and reword the texts that offer it (templates/n8n-adapter/wording/${input.mcpName}.json, \`absent_property\`).`,
     );
   }
 
