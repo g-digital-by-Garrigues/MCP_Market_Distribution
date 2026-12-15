@@ -221,23 +221,6 @@ had not worked from n8n since it was added, and it was the rewording that found 
 
 ## Open — raise with Hugo, do not decide
 
-- **`File URL` does nothing in n8n, on two operations of GoCertius and the Suite**
-  (found 2026-12-15; it is in the published 2.1.3 and 2.1.2). `evidence_create` and
-  `signature_request_add_document` show a `fileUrl` field whose text says the file is
-  downloaded and uploaded for you. That is what the server's tool does, in its own
-  code. The node makes the one REST call and sends `fileUrl` in its body; the backend
-  does not know the field (no `fileUrl` anywhere in its source) and lets it through
-  unread (its body validation runs with class-validator's defaults, which accept
-  unknown properties). So the record is registered and never gets its bytes, and the
-  user believes the node uploaded them; a signature document in that state stays
-  PENDING and blocks activation. Read in the code, not run: both products' API here is
-  production. Ways out: hide the field from the node (a field going away — to weigh
-  against n8n's rule on saved workflows, although a saved value never did anything), or
-  keep it and say in its text what happens. Behind it there is a general gap: an input
-  that a marked custom tool handles in its own code is not an input of the REST call,
-  and nothing tells the adapter which is which. Hugo's to decide; generation's to
-  declare if a mechanism is wanted.
-
 - **Two of n8n's lint warnings stay, and one of them is a decision.** With n8n's `stable`
   rules the three nodes carry 68 / 63 / 40 warnings (GoCertius / Suite / EAD Factory),
   down from 99 / 99 / 41; none blocks, and n8n accepted nodes that carried them.
@@ -290,6 +273,20 @@ had not worked from n8n since it was added, and it was the rewording that found 
   "Add Receiver" included; every run leaves one draft request on INT, never sent.
 
 ## Closed since this was written
+
+- **`File URL` is gone from the nodes of GoCertius and the Suite** (2026-12-15; Hugo:
+  "quita el campo file url"). `evidence_create` and `signature_request_add_document`
+  showed a `fileUrl` field whose text said the file was downloaded and uploaded for
+  you. That is what the server's tool does, in its own code; the node makes the one
+  REST call, sent `fileUrl` in its body, and the backend ignored it — so the record
+  was registered and never got its bytes. It was in every published version up to
+  2.1.3 / 2.1.2. The input is now left out of the node by name
+  (`PRODUCT_SERVER_ONLY_INPUTS`), the two descriptions no longer offer it, and the
+  build stops if either comes back. Rule 13 of "What the gate enforces" in the
+  contract. **The release note of the next node version of both products has to say
+  it**, in the part the node's README carries ("Upgrading"): the field is gone, it
+  never uploaded anything, and the file goes with a PUT to the URL the operation
+  returns — an HTTP Request node after it.
 
 - **No text of the node sends its reader to a tool the node does not have**
   (2026-12-15; Hugo, on the EAD Factory descriptions that pointed at

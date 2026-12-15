@@ -28,6 +28,7 @@ const RESOURCES_STUB = path.join(REPO_ROOT, 'tests', 'fixtures', 'test-mcp', 'se
 // Two tools on one REST call (GET /profile), as in the real GoCertius / Suite sources.
 const SESSION_INFO_STUB = path.join(REPO_ROOT, 'tests', 'fixtures', 'test-mcp', 'server-session-info.mjs');
 const DEAD_END_STUB = path.join(REPO_ROOT, 'tests', 'fixtures', 'test-mcp', 'server-dead-end.mjs');
+const SERVER_ONLY_INPUT_STUB = path.join(REPO_ROOT, 'tests', 'fixtures', 'test-mcp', 'server-server-only-input.mjs');
 
 interface SetupOpts {
   mcpName: string;
@@ -705,6 +706,94 @@ describe('buildN8nNodeSpec (integration with stub MCP)', () => {
       const attempt = build({ n8nWording: reworded, omittedOperations: {} });
       await expect(attempt).rejects.toThrow(/because the node has no 'session_info' — and now it does/);
       await expect(attempt).rejects.toThrow(/\(from session_info\)/);
+    }, 30_000);
+  });
+
+  // A marked tool may take an input its REST call does not: the server's tool acts on
+  // it in its own code. The node makes the one call, so the input would be a field that
+  // does nothing. GoCertius and the Suite published "File URL" that way until 2.1.3 /
+  // 2.1.2: filled in, the evidence was registered and no byte was ever uploaded.
+  describe('an input only the server acts on', () => {
+    const annotations = {
+      evidence_create: '// n8n-http: POST /evidences',
+      evidence_get: '// n8n-http: GET /evidences/{evidenceId}',
+    };
+    const fileUrl = { evidence_create: { fileUrl: 'the server downloads and uploads the file itself' } };
+    const reworded = {
+      schema_version: 1 as const,
+      mcp_name: 'multi-tool',
+      operations: {
+        evidence_create: {
+          find: ' Or pass `fileUrl` and the file is uploaded for you.',
+          replace: '',
+          absent_property: ['fileUrl'],
+        },
+      },
+    };
+
+    async function build(overrides: Partial<Parameters<typeof buildN8nNodeSpec>[0]>) {
+      const { repoRoot, packageDir, cleanup } = await setupFixture({ mcpName: 'multi-tool', toolAnnotations: annotations });
+      try {
+        return await buildN8nNodeSpec({
+          repoRoot,
+          packageDir,
+          mcpName: 'multi-tool',
+          version: '1.0.0',
+          inspectorCommand: process.execPath,
+          inspectorArgs: [SERVER_ONLY_INPUT_STUB],
+          inspectorTimeoutMs: 10_000,
+          ...overrides,
+        });
+      } finally {
+        await cleanup();
+      }
+    }
+    const fieldsOf = (op: { properties: { name: string }[]; additionalFields?: { name: string }[] }) =>
+      [...op.properties, ...(op.additionalFields ?? [])].map((f) => f.name);
+
+    it('is a field of the operation unless the product says otherwise — every input of a marked tool is', async () => {
+      const { spec } = await build({ n8nWording: null });
+      expect(fieldsOf(spec.operations.find((o) => o.name === 'evidence_create')!)).toEqual(['title', 'fileUrl']);
+    }, 30_000);
+
+    it('is left out of the node, the text stops offering it, and the build says so', async () => {
+      const { spec, unsupportedNotes } = await build({ serverOnlyInputs: fileUrl, n8nWording: reworded });
+      const create = spec.operations.find((o) => o.name === 'evidence_create')!;
+      expect(fieldsOf(create)).toEqual(['title']);
+      expect(create.description).toBe('Registers an evidence and returns its upload URL.');
+      // Nothing the template reads still carries it: no field, no default, no JSON flag.
+      expect(JSON.stringify(spec)).not.toContain('fileUrl');
+      const note = unsupportedNotes.find((n) => n.includes("Input 'fileUrl' of 'evidence_create'"));
+      expect(note).toContain('left out of the n8n node on purpose: the server downloads and uploads the file itself');
+    }, 30_000);
+
+    it('STOPS the build while a text still offers the input that was left out', async () => {
+      const attempt = build({ serverOnlyInputs: fileUrl, n8nWording: null });
+      await expect(attempt).rejects.toThrow(BuildN8nNodeSpecError);
+      await expect(attempt).rejects.toThrow(/still offers its reader an input it leaves out/);
+      await expect(attempt).rejects.toThrow(/- 'evidence_create' names 'fileUrl'/);
+      await expect(attempt).rejects.toThrow(/absent_property/);
+    }, 30_000);
+
+    it('STOPS on an entry that leaves nothing out: the list says exactly what the node hides', async () => {
+      // The tool lost the input upstream.
+      await expect(
+        build({ serverOnlyInputs: { evidence_create: { fileLink: 'x' } }, n8nWording: null }),
+      ).rejects.toThrow(/'fileLink' of 'evidence_create' — the tool has no such input any more/);
+      // The operation is not in the node: it has no REST marker…
+      await expect(
+        build({ serverOnlyInputs: { evidence_upload: { fileUrl: 'x' } }, n8nWording: null }),
+      ).rejects.toThrow(/'fileUrl' of 'evidence_upload' — 'evidence_upload' is no operation of the node/);
+      // …or the server has no such tool at all.
+      await expect(
+        build({ serverOnlyInputs: { evidence_seal: { fileUrl: 'x' } }, n8nWording: null }),
+      ).rejects.toThrow(/'evidence_seal' is no operation of the node/);
+    }, 60_000);
+
+    it('STOPS when the rewording outlives its reason: the field is back and the text hides it', async () => {
+      // The product stops leaving the input out, the wording still removes its sentence.
+      const attempt = build({ serverOnlyInputs: {}, n8nWording: reworded });
+      await expect(attempt).rejects.toThrow(/because it has no field 'fileUrl' — and now it does/);
     }, 30_000);
   });
 

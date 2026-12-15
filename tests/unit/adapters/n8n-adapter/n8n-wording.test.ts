@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { assertNoMcpMention, generateN8nNode } from '../../../../src/adapters/n8n-adapter/generate-n8n-node.js';
 import {
+  absentInputMentions,
   absentToolMentions,
   applyN8nWording,
   loadN8nWording,
@@ -191,6 +192,24 @@ describe('applyN8nWording', () => {
     expect(withIt[0]!.description).toBe(text);
   });
 
+  it('FAILS when an input it was written around has become a field of the operation', () => {
+    const entry = { find: ' Or pass `fileUrl`.', replace: '', absent_property: ['fileUrl'] };
+    const text = 'Registers it. Or pass `fileUrl`.';
+    // Left out of the node: the sentence goes.
+    const without = [op('thing_create', text)];
+    applyN8nWording(wording({ operations: { thing_create: entry } }), { mcpName: 'test', description: 'x', operations: without });
+    expect(without[0]!.description).toBe('Registers it.');
+    // A field again: the sentence is its documentation, and removing it would hide it.
+    const withIt = [op('thing_create', text)];
+    withIt[0]!.additionalFields = [
+      { name: 'fileUrl', displayName: 'File URL', type: 'string', default: '', showForOperation: 'thing_create' },
+    ];
+    expect(() =>
+      applyN8nWording(wording({ operations: { thing_create: entry } }), { mcpName: 'test', description: 'x', operations: withIt }),
+    ).toThrow(/has no field 'fileUrl' — and now it does/);
+    expect(withIt[0]!.description).toBe(text);
+  });
+
   it('refuses a file whose `whole` entry would leave an empty text', async () => {
     const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'n8n-wording-file-'));
     try {
@@ -231,6 +250,7 @@ describe('applyN8nWording', () => {
       'case_file_update',
       'chat_create',
       'dossier_list_by_user',
+      'evidence_create',
       'evidence_delete',
       'notification_request_list',
       'profile_get',
@@ -241,8 +261,19 @@ describe('applyN8nWording', () => {
     for (const entry of [goc!.description!, ...entriesOf(goc)]) {
       expect(entry.replace).not.toMatch(/mcp/i);
     }
-    // The two that are about "MCP" name no absent tool; every other one does.
-    expect(entriesOf(goc).filter((e) => e.absent === undefined).map((e) => e.name).sort()).toEqual(['evidence_delete', 'session_login']);
+    // The two that are about "MCP" name nothing absent; every other one names the tool
+    // or the input the node does not have.
+    expect(
+      entriesOf(goc).filter((e) => e.absent === undefined && e.absent_property === undefined).map((e) => e.name).sort(),
+    ).toEqual(['evidence_delete', 'session_login']);
+    // `fileUrl`: the server uploads the file itself; the node leaves the input out and
+    // its two operations stop offering it.
+    expect(entriesOf(goc).filter((e) => e.absent_property !== undefined).map((e) => [e.name, e.absent_property])).toEqual([
+      ['evidence_create', ['fileUrl']],
+      ['signature_request_add_document', ['fileUrl']],
+      ['signature_request_add_document', ['fileUrl']],
+    ]);
+    for (const entry of entriesOf(goc)) expect(entry.replace).not.toContain('fileUrl');
     expect(new Set(entriesOf(goc).flatMap((e) => e.absent ?? []))).toEqual(
       new Set(['session_info', 'signature_request_full', 'evidence_upload']),
     );
@@ -313,6 +344,30 @@ describe('applyN8nWording', () => {
     const send = entriesOf(factory).filter((e) => e.absent?.includes('notification_request_send'));
     expect(send.map((e) => e.name).sort()).toEqual(['notification_receiver_add', 'notification_request_create']);
     expect(send.find((e) => e.name === 'notification_request_create')!.replace).toContain('`autosend: true`');
+  });
+});
+
+describe('absentInputMentions', () => {
+  it('finds the input an operation still offers, in its description or in a field of it', () => {
+    const create = op('evidence_create', 'Registers it. Or pass `fileUrl` and it is uploaded.');
+    create.properties[0]!.description = 'The ID. Not needed with fileUrl.';
+    expect(absentInputMentions([create], ['fileUrl'])).toEqual([
+      { operation: 'evidence_create', input: 'fileUrl' },
+      { operation: 'evidence_create', property: 'id', input: 'fileUrl' },
+    ]);
+  });
+
+  it('reads every operation, and leaves alone the one that has a field of that name', () => {
+    const seal = op('evidence_seal', 'Seal it once the file is in (see fileUrl on evidence_create).');
+    const other = op('document_add', 'Pass fileUrl to have it fetched.');
+    other.properties.push({ name: 'fileUrl', displayName: 'File URL', type: 'string', default: '', showForOperation: 'document_add' });
+    expect(absentInputMentions([seal, other], ['fileUrl'])).toEqual([{ operation: 'evidence_seal', input: 'fileUrl' }]);
+  });
+
+  it('matches whole names only, and has nothing to say when nothing was left out', () => {
+    const texts = [op('a', 'Returns uploadFileUrl.'), op('b', 'See fileUrls and my_fileUrl.')];
+    expect(absentInputMentions(texts, ['fileUrl'])).toEqual([]);
+    expect(absentInputMentions([op('a', 'Pass fileUrl.')], [])).toEqual([]);
   });
 });
 

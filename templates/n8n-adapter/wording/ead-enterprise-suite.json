@@ -45,6 +45,13 @@
         "session_info"
       ]
     },
+    "evidence_create": {
+      "find": " Or pass `fileUrl` (public HTTPS, no redirects, max 1 GiB) and this tool downloads and uploads the file for you.",
+      "replace": "",
+      "absent_property": [
+        "fileUrl"
+      ]
+    },
     "evidence_delete": {
       "find": "Irreversible from the MCP.",
       "replace": "Irreversible from this connector."
@@ -92,13 +99,29 @@
       "whole": true,
       "replace": "Signs in with the credential's User Key and returns your user ID and when the session expires. Every operation already signs in on its own: use this one only to read those two values."
     },
-    "signature_request_add_document": {
-      "find": " To create, fill and send a request in one call, use signature_request_full.",
-      "replace": "",
-      "absent": [
-        "signature_request_full"
-      ]
-    },
+    "signature_request_add_document": [
+      {
+        "find": " To create, fill and send a request in one call, use signature_request_full.",
+        "replace": "",
+        "absent": [
+          "signature_request_full"
+        ]
+      },
+      {
+        "find": "Without `fileUrl` it returns `url`, a presigned upload URL:",
+        "replace": "It returns `url`, a presigned upload URL:",
+        "absent_property": [
+          "fileUrl"
+        ]
+      },
+      {
+        "find": " With `fileUrl` (HTTPS) the tool downloads the file itself (size and private-network guards), refuses before registering anything if it does not match `hash` (telling you the right one), and uploads it.",
+        "replace": "",
+        "absent_property": [
+          "fileUrl"
+        ]
+      }
+    ],
     "signature_request_create": {
       "find": ", step by step; signature_request_full does the whole flow (documents, signatories, positions, sending) in one call.",
       "replace": ".",
