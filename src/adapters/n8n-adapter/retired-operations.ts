@@ -71,6 +71,7 @@ const operationSchema = z
   .object({
     name: z.string().regex(/^[a-z][a-z0-9_]*$/),
     displayName: z.string().min(1),
+    actionLabel: z.string().min(1).optional(),
     description: z.string(),
     properties: z.array(propertySchema),
     additionalFields: z.array(propertySchema).optional(),

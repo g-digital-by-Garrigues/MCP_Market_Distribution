@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { runTrackBLayer1 } from '../../src/gates/run-track-b-layer-1.js';
 import { generateN8nNode } from '../../src/adapters/n8n-adapter/generate-n8n-node.js';
+import type { N8nScanner } from '../../src/adapters/n8n-adapter/load-n8n-scanner.js';
 import { normalizeGeneratedNode } from '../../src/adapters/n8n-adapter/normalize-generated-node.js';
 import type { N8nNodeSpec } from '../../src/adapters/n8n-adapter/types.js';
 import { POST_E18_ENV_VARS } from '../fixtures/env-sets/post-e18-user-key.js';
@@ -242,6 +243,71 @@ describe('Track B — Layer 1 (structural lint)', () => {
     expect(linter?.passed).toBe(false);
     expect(linter?.error?.observation ?? '').toContain('@n8n/community-nodes/no-hardcoded-secrets');
     expect(result.passed).toBe(false);
+  });
+
+  it('BLOCKS an error from a rule that has no plugin prefix (no-console)', async () => {
+    // Found on 2026-12-15 while adding the compiled-package lint. n8n's scan sets the
+    // core ESLint rule `no-console` to `error`. This gate recognised a rule id only in
+    // the form `plugin/rule`, so it did not see that error at all: the scanner said
+    // "failed", our list of blocking findings came out empty, and the check passed
+    // with "non-blocking findings". The scanner's verdict is the verdict.
+    const spec = sampleSpec();
+    await generateN8nNode({ spec, outputDir: nodeDir, sourceLogoAbsPath: logoPath });
+    const nodesDir = path.join(nodeDir, 'nodes');
+    const nodeFile = (await fs.readdir(nodesDir, { recursive: true })).find((f) => f.endsWith('.node.ts'));
+    expect(nodeFile).toBeDefined();
+    const result = await withProductionNodeEnv(async () => {
+      await normalizeGeneratedNode(nodeDir);
+      await fs.appendFile(path.join(nodesDir, nodeFile!), "\nconsole.log('left behind');\n");
+      return runTrackBLayer1({ mcpName: 'multi-tool', nodeDir, spec });
+    });
+    const linter = result.checks.find((c) => c.name === 'official_linter');
+    expect(linter?.passed).toBe(false);
+    expect(linter?.error?.observation ?? '').toContain('1 × no-console');
+    expect(result.passed).toBe(false);
+  });
+
+  it('FAILS when the scanner reports a failed scan with no finding in it', async () => {
+    // What n8n's scanner returns when it catches its own crash: passed:false, a
+    // message, `incomplete`, and nothing else. "No blocking finding" used to be read
+    // as a pass. A scan that did not finish checked nothing (FR59).
+    const spec = sampleSpec();
+    await generateN8nNode({ spec, outputDir: nodeDir, sourceLogoAbsPath: logoPath });
+    const crashed: N8nScanner = {
+      version: '9.9.9',
+      rulesVersion: '9.9.9',
+      sourceFilePatterns: ['package.json', '{nodes,credentials}/**/*.{js,ts,json}'],
+      buildScanConfig: async () => ({}),
+      lintDirectory: async () => ({ passed: false, message: 'Analysis failed: ESLint ran out of memory', incomplete: true }),
+    };
+    const result = await runTrackBLayer1({ mcpName: 'multi-tool', nodeDir, spec, loadScanner: async () => crashed });
+    const linter = result.checks.find((c) => c.name === 'official_linter');
+    expect(linter?.passed).toBe(false);
+    expect(linter?.error?.observation ?? '').toContain('Analysis failed: ESLint ran out of memory');
+    expect(linter?.error?.cause ?? '').toContain('was not checked');
+    expect(result.passed).toBe(false);
+  });
+
+  it('passes a node with the light/dark icon pair without excusing any rule', async () => {
+    // `icon-prefer-themed-variants` was the last rule on the gate's list of accepted
+    // deviations. With the pair declared there is nothing left to excuse, and the list
+    // is empty: this is the tree the gate sees for the three products.
+    const darkLogo = path.join(nodeDir, '..', `logo-dark-${path.basename(nodeDir)}.svg`);
+    await fs.writeFile(darkLogo, TINY_SVG);
+    try {
+      const spec = { ...sampleSpec(), iconDarkFile: 'icon.dark.svg' };
+      await generateN8nNode({ spec, outputDir: nodeDir, sourceLogoAbsPath: logoPath, sourceLogoDarkAbsPath: darkLogo });
+      const result = await withProductionNodeEnv(async () => {
+        await normalizeGeneratedNode(nodeDir);
+        return runTrackBLayer1({ mcpName: 'multi-tool', nodeDir, spec });
+      });
+      expect(result.errors).toEqual([]);
+      expect(result.passed).toBe(true);
+      const node = await fs.readFile(path.join(nodeDir, 'nodes', 'MultiTool', 'MultiTool.node.ts'), 'utf8');
+      expect(node).toContain("icon: { light: 'file:icon.svg', dark: 'file:icon.dark.svg' }");
+    } finally {
+      await fs.rm(darkLogo, { force: true });
+    }
   });
 
   it('runs the official linter when handed a RELATIVE nodeDir (the pipeline always does)', async () => {

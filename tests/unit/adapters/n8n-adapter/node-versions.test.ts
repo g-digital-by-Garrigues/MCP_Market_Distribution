@@ -147,6 +147,18 @@ describe('the retired-operations registry', () => {
     expect(parseRetiredOperations(doc([entry]), 'test', 'x.json')).toEqual([entry]);
   });
 
+  it('keeps the action label of an operation recorded with one', () => {
+    // A multi-manager operation is recorded with the name its dropdown shows ("EM …")
+    // and, separately, the name its action carries. An entry recorded before the
+    // label existed has none and falls back to its name.
+    const entry = retiredOp('case_file_delete', 'EM Delete Case File', CASE_FILE);
+    entry.operation.actionLabel = 'Delete Case File';
+    const [parsed] = parseRetiredOperations(doc([entry]), 'test', 'x.json');
+    expect(parsed!.operation.actionLabel).toBe('Delete Case File');
+    const [without] = parseRetiredOperations(doc([retiredOp('case_file_delete', 'Delete Case File', CASE_FILE)]), 'test', 'x.json');
+    expect(without!.operation.actionLabel).toBeUndefined();
+  });
+
   it('refuses a registry written for another product', () => {
     expect(() => parseRetiredOperations(doc([], 'other'), 'test', 'x.json')).toThrow(RetiredOperationsError);
   });

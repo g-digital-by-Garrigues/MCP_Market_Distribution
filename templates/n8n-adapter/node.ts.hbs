@@ -38,7 +38,7 @@ export class {{className}} implements INodeType {
     name: '{{paramName}}',
     group: ['transform'],
     version: {{versionLiteral}},{{safe defaultVersionLine}}{{#if iconBundled}}
-    icon: 'file:{{#if iconFile}}{{iconFile}}{{else}}icon.png{{/if}}',{{/if}}
+    icon: {{#if iconDarkFile}}{ light: 'file:{{iconFile}}', dark: 'file:{{iconDarkFile}}' }{{else}}'file:{{#if iconFile}}{{iconFile}}{{else}}icon.png{{/if}}'{{/if}},{{/if}}
     usableAsTool: true,
     description: {{json description}},
     subtitle: '=\{{$parameter["operation"]}}',
@@ -70,7 +70,7 @@ export class {{className}} implements INodeType {
             name: {{json this.displayName}},
             value: '{{this.name}}',
             description: {{json this.description}},
-            action: {{json this.displayName}},
+            action: {{json this.actionLabel}},
           },
 {{/each}}        ],
         default: '{{this.default}}',
