@@ -20,12 +20,26 @@ import type { N8nOperationSpec } from './types.js';
 // before deciding what n8n shows. A rule that kept "cleaning" silently is the
 // AI-refine that rewrote published copy in Epic 18.
 //
+// The same goes for a text that sends the reader to a tool the node does not have. The
+// server has tools that are no operation of the node — the ones that chain several
+// calls or read a local file, and the ones left out on purpose — and its descriptions
+// recommend them ("Prefer evidence_create_sealed…", "userId (from session_info)"). In
+// n8n that is a dead end, so the build fails on it too (`absentToolMentions`) and the
+// sentence is reworded here.
+//
 // templates/n8n-adapter/wording/<mcp>.json:
 //   description          the node's one-line description (n8n panel, npm)
-//   operations.<name>    an operation's description
+//   operations.<name>    an operation's description; one entry, or a list of them
+//                        applied in order when a description needs several fragments
 // Each: { find, replace } replaces that fragment; with `whole: true` the fragment is
 // only the anchor and `replace` becomes the whole text — for a description that is
-// about the MCP server from end to end.
+// about the MCP server from end to end. An empty `replace` removes the fragment.
+//   property             rewords the description of that field of the operation
+//                        instead of the operation's own
+//   absent               the server tools this rewording exists for, because the node
+//                        does not have them. The build FAILS the day one of them is an
+//                        operation of the node: the reason is gone, and the original
+//                        sentence is the right one again.
 
 const WORDING_DIR = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -37,20 +51,27 @@ const WORDING_DIR = path.resolve(
   'wording',
 );
 
+const TOOL_NAME_RE = /^[a-z][a-z0-9_]*$/;
+
 const entrySchema = z
   .object({
     find: z.string().min(1),
-    replace: z.string().min(1),
+    replace: z.string(),
     whole: z.boolean().optional(),
+    property: z.string().min(1).optional(),
+    absent: z.array(z.string().regex(TOOL_NAME_RE)).min(1).optional(),
   })
-  .strict();
+  .strict()
+  .refine((e) => !e.whole || e.replace.length > 0, {
+    message: 'a `whole` entry replaces the whole text: `replace` cannot be empty',
+  });
 
 const wordingSchema = z
   .object({
     schema_version: z.literal(1),
     mcp_name: z.string().min(1),
     description: entrySchema.optional(),
-    operations: z.record(z.string().regex(/^[a-z][a-z0-9_]*$/), entrySchema).optional(),
+    operations: z.record(z.string().regex(TOOL_NAME_RE), z.union([entrySchema, z.array(entrySchema).min(1)])).optional(),
   })
   .strict();
 
@@ -101,16 +122,73 @@ export function applyN8nWording(
   target: { mcpName: string; description: string; operations: N8nOperationSpec[] },
 ): string {
   if (!wording) return target.description;
-  for (const [name, entry] of Object.entries(wording.operations ?? {})) {
+  const file = `templates/n8n-adapter/wording/${target.mcpName}.json`;
+  const nodeOperations = new Set(target.operations.map((o) => o.name));
+  for (const [name, entries] of Object.entries(wording.operations ?? {})) {
     const op = target.operations.find((o) => o.name === name);
     if (!op) {
-      throw new N8nWordingError(
-        `templates/n8n-adapter/wording/${target.mcpName}.json rewords operation '${name}', which the node no longer has. Remove the entry.`,
+      throw new N8nWordingError(`${file} rewords operation '${name}', which the node no longer has. Remove the entry.`);
+    }
+    for (const entry of Array.isArray(entries) ? entries : [entries]) {
+      const back = (entry.absent ?? []).filter((tool) => nodeOperations.has(tool));
+      if (back.length > 0) {
+        throw new N8nWordingError(
+          `${file} rewords operation '${name}' because the node has no ${back.map((t) => `'${t}'`).join(', ')} — and now it does. ` +
+            `The sentence it replaced (${JSON.stringify(entry.find)}) is right again: remove the entry, or rewrite it for what the node offers now.`,
+        );
+      }
+      if (entry.property === undefined) {
+        op.description = reword(op.description, entry, `operation '${name}'`, target.mcpName);
+        continue;
+      }
+      const field = [...op.properties, ...(op.additionalFields ?? [])].find((f) => f.name === entry.property);
+      if (!field) {
+        throw new N8nWordingError(
+          `${file} rewords the field '${entry.property}' of operation '${name}', which the operation no longer has. Remove the entry.`,
+        );
+      }
+      field.description = reword(
+        field.description ?? '',
+        entry,
+        `the field '${entry.property}' of operation '${name}'`,
+        target.mcpName,
       );
     }
-    op.description = reword(op.description, entry, `operation '${name}'`, target.mcpName);
   }
   return wording.description
     ? reword(target.description, wording.description, 'the node description', target.mcpName)
     : target.description;
+}
+
+/** A text of the node that names a server tool the node does not have. */
+export interface AbsentToolMention {
+  operation: string;
+  /** The field whose description names it; absent when it is the operation's own. */
+  property?: string;
+  tool: string;
+}
+
+/**
+ * Every place where the node sends its reader to a tool it does not have: the
+ * descriptions of its operations and of their fields, searched for the names in
+ * `absentTools` as whole identifiers (so `evidence_upload` is not found inside
+ * `evidence_upload_url_create`).
+ */
+export function absentToolMentions(
+  operations: readonly N8nOperationSpec[],
+  absentTools: Iterable<string>,
+): AbsentToolMention[] {
+  const names = [...absentTools].filter((n) => TOOL_NAME_RE.test(n));
+  if (names.length === 0) return [];
+  const named = (text: string | undefined): string[] =>
+    text === undefined ? [] : names.filter((n) => new RegExp(`(?<![A-Za-z0-9_])${n}(?![A-Za-z0-9_])`).test(text));
+  const mentions: AbsentToolMention[] = [];
+  for (const op of operations) {
+    for (const tool of named(op.description)) mentions.push({ operation: op.name, tool });
+    for (const field of [...op.properties, ...(op.additionalFields ?? [])]) {
+      const texts = [field.description, ...(field.options ?? []).map((o) => o.description)];
+      for (const tool of new Set(texts.flatMap(named))) mentions.push({ operation: op.name, property: field.name, tool });
+    }
+  }
+  return mentions;
 }
