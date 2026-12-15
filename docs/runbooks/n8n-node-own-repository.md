@@ -288,7 +288,8 @@ had not worked from n8n since it was added, and it was the rewording that found 
   product's next node version; nothing is published for them alone. Rules 8 and 9.
 - **A tool's REST annotation is read from its whole opening comment** (2026-12-15).
   The adapter read the first 8 lines of each tool file. `session_info` had been out of
-  the GoCertius and Suite nodes since September because its annotation sat on line 9,
+  the GoCertius and Suite nodes since July (1.5.0 / 1.6.0) because its annotation sat on
+  line 9 — explained at the time, wrongly, as a tool that had lost its annotation —
   and generation's next propagation moves `dossier_certify`'s to line 10: the build
   refused it in a rehearsal. `session_info` now stays out by a written decision instead
   of by accident. "Generator obligations", item 1, in the contract.

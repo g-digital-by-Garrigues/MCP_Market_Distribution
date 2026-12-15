@@ -522,7 +522,8 @@ describe('buildN8nNodeSpec (integration with stub MCP)', () => {
 
     it('is found however long that comment is', async () => {
       // The reader used to stop at line 8. Generation explains some tools at length:
-      // `session_info` has carried its marker on line 9 since September 2026, and with
+      // `session_info` has carried its marker on line 9 since July 2026 (it left the
+      // GoCertius and Suite nodes with 1.5.0 / 1.6.0, read then as a lost annotation), and with
       // generator @c66ba66 `dossier_certify` carries it on line 10 — which would have
       // taken a released operation out of GoCertius's and the Suite's nodes.
       const longComment = [
