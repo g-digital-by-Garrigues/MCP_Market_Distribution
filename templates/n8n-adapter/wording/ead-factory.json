@@ -117,19 +117,10 @@
       "find": "No MCP tool uploads notification attachments",
       "replace": "No operation of this connector uploads notification attachments"
     },
-    "notification_receiver_add": {
-      "find": "Use once per batch of receivers before calling notification_request_send.",
-      "replace": "Use once per batch of receivers.",
-      "absent": [
-        "notification_request_send"
-      ]
-    },
-    "notification_request_create": {
-      "find": "or leave it false to add receivers/documents over several calls before calling notification_request_send yourself.",
-      "replace": "or leave it false to add receivers/documents over several calls — this connector has no operation that sends the request afterwards, so from n8n use `autosend: true`.",
-      "absent": [
-        "notification_request_send"
-      ]
+    "notification_request_send": {
+      "find": "task-aware MCP clients get an asynchronous Task",
+      "whole": true,
+      "replace": "Activates a notification request, triggering delivery to every added receiver across their configured channels (email/SMS/Noticeman/WhatsApp/RCS). It returns as soon as the platform accepts the request and does not wait for delivery: read the state of each notification with notification_request_status. Requires: notification_request_create → requestId, at least one receiver added via notification_receiver_add."
     }
   }
 }

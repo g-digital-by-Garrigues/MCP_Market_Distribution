@@ -236,20 +236,24 @@ had not worked from n8n since it was added, and it was the rewording that found 
     thing of every optional field. Whether to do it, and when, is Hugo's; it needs
     truthful `required` from generation first. The reasoning is in "Which scanner
     version the `official_linter` gate runs" in the contract.
-- **EAD Factory's node does not offer "send" for a notice — and it could.** It prepares
-  one (request, documents, recipients), reads its status and gets its certificate. This
-  runbook used to say "send is not a single REST call on that platform". That was
-  wrong, and written without reading the code: generation's `notification_request_send`
-  makes one call, `POST /api/v1/private/notifications/requests/{requestId}/activate`,
-  and then waits for the result by polling. The node lacks it only because that custom
-  tool carries no `// n8n-http:` annotation. Asked of generation: the annotation, with
-  a description that is true for both a server that waits and a node that does not.
-  Until then the README says "prepare", not "send"; the package description generation
-  declares says "send certified notifications".
-- Several of EAD Factory's descriptions send the reader to tools the node does not have
-  (`notification_request_send`, `evidence_create_sealed`, `signature_request_full`,
-  "the composite tools"). They do not say "MCP", so the build accepts them. Generation's
-  text: the first is solved by the point above, the rest are asked of generation.
+- **EAD Factory's node has "send" for a notice, and nobody has run it yet.** Generation
+  marked `notification_request_send` (`POST
+  /api/v1/private/notifications/requests/{requestId}/activate`; its commit `10ee420`,
+  propagated with `9afe585`), so the node built from those sources has "Send Request"
+  under Notice Manager, with the n8n text Hugo approved on 2026-12-15 (the server's
+  speaks of a Task and of a wait; the node returns when the platform accepts the
+  request). It was built and linted in the rehearsal, not executed: the operation does
+  not exist in any installed node. **Before EAD Factory's next node version is
+  published, run it on INT**: create a request, add a recipient, send, read the status.
+  This runbook used to say "send is not a single REST call on that platform"; that was
+  wrong, and written without reading the code.
+- **"Certify Dossier" waits on the server and not in the node** (GoCertius, the Suite;
+  generation's `9afe585`). Over the server `dossier_certify` is now a long-running task:
+  it waits up to 45 s for the certificate. The node makes the one call and returns at
+  once, as it always did. The new description is generation's and is true in the node
+  as written ("any other result means the outcome is not known yet, so poll
+  dossier_get"), so it is not reworded. **The release note of the next node version of
+  both products must not promise that the node waits.**
 - **The local n8n shows an older package version than the one installed** (seen
   2026-12-14): "Package version 1.5.0" (and 2.1.1 for the other two) while 1.5.1, 2.1.2
   and 2.1.3 are what runs. The upgrades were done with `npm install` inside the

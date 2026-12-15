@@ -319,31 +319,38 @@ describe('applyN8nWording', () => {
       'generate_evidence',
       'notification_document_add',
       'notification_document_upload_url_create',
-      'notification_receiver_add',
-      'notification_request_create',
+      'notification_request_send',
     ]);
-    // Fragments, not whole texts: the rest of each description is what the operation does.
     for (const entry of entriesOf(factory)) {
-      expect(entry.whole).toBeUndefined();
       expect(entry.replace).not.toMatch(/mcp/i);
       // No n8n text sends the user to a tool the node does not have.
-      expect(entry.replace).not.toMatch(/evidence_create_sealed|signature_request_full|notification_request_send|FileInput/);
+      expect(entry.replace).not.toMatch(/evidence_create_sealed|signature_request_full|FileInput/);
     }
-    // The four about "MCP" (2026-12-14) name no absent tool; the rest do.
+    // Sending a notice as a step of its own is an operation since generation gave
+    // notification_request_send its REST marker (its commit 10ee420, propagated with
+    // 9afe585). Its description is written for the server — an asynchronous Task for
+    // the clients that can take one, a wait of 45 s for the rest — and the node does
+    // neither: it returns when the platform accepts the request. So this one is a whole
+    // text, the only one of the product. Hugo approved it on 2026-12-15.
+    const whole = entriesOf(factory).filter((e) => e.whole === true);
+    expect(whole.map((e) => e.name)).toEqual(['notification_request_send']);
+    expect(whole[0]!.replace).toContain('does not wait for delivery');
+    expect(whole[0]!.replace).toContain('notification_request_status');
+    expect(whole[0]!.replace).not.toMatch(/\bTask\b|45 s|poll/);
+    // The four about "MCP" (2026-12-14) and the new operation name no absent tool; the
+    // rest do.
     const aboutTheServer = entriesOf(factory).filter((e) => e.absent === undefined);
     expect(aboutTheServer.map((e) => e.name).sort()).toEqual([
       'evidence_multipart_upload_start',
       'generate_evidence',
       'notification_document_add',
       'notification_document_upload_url_create',
+      'notification_request_send',
     ]);
     for (const entry of aboutTheServer) expect(entry.find).toMatch(/MCP/);
-    // Sending a notice as a step of its own is asked of generation (a marker on
-    // notification_request_send). Until it is an operation the node says how to send
-    // from n8n; the day it is, these two entries stop the build.
-    const send = entriesOf(factory).filter((e) => e.absent?.includes('notification_request_send'));
-    expect(send.map((e) => e.name).sort()).toEqual(['notification_receiver_add', 'notification_request_create']);
-    expect(send.find((e) => e.name === 'notification_request_create')!.replace).toContain('`autosend: true`');
+    // The two texts that said how to send from a node without "send" are gone with the
+    // reason for them: nothing here is written around notification_request_send.
+    expect(entriesOf(factory).filter((e) => e.absent?.includes('notification_request_send'))).toEqual([]);
   });
 });
 

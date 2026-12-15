@@ -731,8 +731,11 @@ describe('buildN8nNodeSpec (integration with stub MCP)', () => {
       },
     };
 
-    async function build(overrides: Partial<Parameters<typeof buildN8nNodeSpec>[0]>) {
-      const { repoRoot, packageDir, cleanup } = await setupFixture({ mcpName: 'multi-tool', toolAnnotations: annotations });
+    async function build(
+      overrides: Partial<Parameters<typeof buildN8nNodeSpec>[0]>,
+      toolAnnotations: Record<string, string> = annotations,
+    ) {
+      const { repoRoot, packageDir, cleanup } = await setupFixture({ mcpName: 'multi-tool', toolAnnotations });
       try {
         return await buildN8nNodeSpec({
           repoRoot,
@@ -795,6 +798,46 @@ describe('buildN8nNodeSpec (integration with stub MCP)', () => {
       const attempt = build({ serverOnlyInputs: {}, n8nWording: reworded });
       await expect(attempt).rejects.toThrow(/because it has no field 'fileUrl' — and now it does/);
     }, 30_000);
+
+    // Generation says the same thing in the tool's source since its commit 9afe585:
+    // `// mcp-only-inputs: <names>` in the comment the file opens with. The node's list
+    // stays the pipeline's — it goes with the rewording — and the build holds the two
+    // together, so the next input of this kind cannot reach a published node as a field
+    // that does nothing.
+    describe('held against what generation declares (// mcp-only-inputs:)', () => {
+      const declared = {
+        ...annotations,
+        evidence_create: '// n8n-http: POST /evidences\n// mcp-only-inputs: fileUrl',
+      };
+
+      it('builds when the product leaves out the input generation declares', async () => {
+        const { spec } = await build({ serverOnlyInputs: fileUrl, n8nWording: reworded }, declared);
+        expect(fieldsOf(spec.operations.find((o) => o.name === 'evidence_create')!)).toEqual(['title']);
+      }, 30_000);
+
+      it('STOPS when generation declares an input the node still shows as a field', async () => {
+        const attempt = build({ serverOnlyInputs: {}, n8nWording: null }, declared);
+        await expect(attempt).rejects.toThrow(BuildN8nNodeSpecError);
+        await expect(attempt).rejects.toThrow(/Generation declares inputs the REST call does not take/);
+        await expect(attempt).rejects.toThrow(/- 'fileUrl' of 'evidence_create'/);
+        await expect(attempt).rejects.toThrow(/PRODUCT_SERVER_ONLY_INPUTS/);
+      }, 30_000);
+
+      it('STOPS on the one input of several that the product does not leave out', async () => {
+        const two = { ...annotations, evidence_create: '// n8n-http: POST /evidences\n// mcp-only-inputs: fileUrl, title' };
+        const attempt = build({ serverOnlyInputs: fileUrl, n8nWording: reworded }, two);
+        await expect(attempt).rejects.toThrow(/- 'title' of 'evidence_create'/);
+        await expect(attempt).rejects.not.toThrow(/- 'fileUrl' of 'evidence_create'/);
+      }, 30_000);
+
+      it('leaves alone the declaration of a tool that is no operation of the node', async () => {
+        // No REST marker: the tool is not in the node, so no field of it can mislead.
+        const offNode = { ...annotations, evidence_upload: '// mcp-only-inputs: fileUrl' };
+        const { spec } = await build({ serverOnlyInputs: {}, n8nWording: null }, offNode);
+        expect(spec.operations.map((o) => o.name)).not.toContain('evidence_upload');
+        expect(fieldsOf(spec.operations.find((o) => o.name === 'evidence_create')!)).toEqual(['title', 'fileUrl']);
+      }, 30_000);
+    });
   });
 
   describe('the icon the node declares', () => {
