@@ -1,0 +1,107 @@
+{
+  "mcp_name": "ead-enterprise-suite",
+  "started_at": "2026-12-16T21:39:48.827Z",
+  "status": "partial",
+  "targets": {
+    "cline": {
+      "attempts": [
+        {
+          "at": "2026-12-16T21:39:48.827Z",
+          "attempt": 1,
+          "duration_ms": 2252,
+          "pipeline_run_id": "49910381265-1",
+          "status": "succeeded",
+          "target_url": "https://github.com/cline/mcp-marketplace/issues/1642"
+        }
+      ],
+      "last_attempt_at": "2026-12-16T21:39:48.827Z",
+      "status": "succeeded",
+      "target_url": "https://github.com/cline/mcp-marketplace/issues/1642",
+      "version_published": "2.3.0"
+    },
+    "docker-hub": {
+      "attempts": [
+        {
+          "at": "2026-12-16T21:39:48.827Z",
+          "attempt": 1,
+          "duration_ms": 101276,
+          "pipeline_run_id": "49910381265-1",
+          "status": "succeeded",
+          "target_url": "https://hub.docker.com/r/gdigital/ead-enterprise-suite"
+        }
+      ],
+      "last_attempt_at": "2026-12-16T21:39:48.827Z",
+      "status": "succeeded",
+      "target_url": "https://hub.docker.com/r/gdigital/ead-enterprise-suite",
+      "version_published": "2.3.0"
+    },
+    "docker-mcp-catalog": {
+      "attempts": [
+        {
+          "at": "2026-12-16T21:39:48.827Z",
+          "attempt": 1,
+          "duration_ms": 5661,
+          "error_message": "gh pr create failed: pull request create failed: GraphQL: Repository was archived so is read-only (createPullRequest)",
+          "pipeline_run_id": "49910381265-1",
+          "status": "failed",
+          "target_url": "https://example.invalid/dry-run/docker-mcp-catalog/ead-enterprise-suite/2.3.0"
+        }
+      ],
+      "last_attempt_at": "2026-12-16T21:39:48.827Z",
+      "status": "failed",
+      "target_url": "https://example.invalid/dry-run/docker-mcp-catalog/ead-enterprise-suite/2.3.0",
+      "version_published": null
+    },
+    "mcp-publisher": {
+      "attempts": [
+        {
+          "at": "2026-12-16T21:39:48.827Z",
+          "attempt": 1,
+          "duration_ms": 858,
+          "error_message": "mcp-publisher publish --dry-run exited 1: Error: publish failed: server returned status 400: {\"title\":\"Bad Request\",\"status\":400,\"detail\":\"Failed to publish server\",\"errors\":[{\"message\":\"registry validation failed for package 0 (@g-digital/mcp-ead-enterprise-suite): NPM package '@g-digital/mcp-ead-enterprise-suite' exists, but version '2.3.0' was not found (status: 404). A newly published release can take a moment to appear on the registr",
+          "pipeline_run_id": "49910381265-1",
+          "status": "failed",
+          "target_url": "https://example.invalid/dry-run/mcp-publisher/io.github.g-digital-by-Garrigues%2Fead-enterprise-suite/2.3.0"
+        }
+      ],
+      "last_attempt_at": "2026-12-16T21:39:48.827Z",
+      "status": "failed",
+      "target_url": "https://example.invalid/dry-run/mcp-publisher/io.github.g-digital-by-Garrigues%2Fead-enterprise-suite/2.3.0",
+      "version_published": null
+    },
+    "mcpso": {
+      "attempts": [
+        {
+          "at": "2026-12-16T21:39:48.827Z",
+          "attempt": 1,
+          "duration_ms": 2259,
+          "pipeline_run_id": "49910381265-1",
+          "status": "succeeded",
+          "target_url": "https://github.com/chatmcp/mcpso/issues/10023"
+        }
+      ],
+      "last_attempt_at": "2026-12-16T21:39:48.827Z",
+      "status": "succeeded",
+      "target_url": "https://github.com/chatmcp/mcpso/issues/10023",
+      "version_published": "2.3.0"
+    },
+    "npm": {
+      "attempts": [
+        {
+          "at": "2026-12-16T21:39:48.827Z",
+          "attempt": 1,
+          "duration_ms": 6430,
+          "pipeline_run_id": "49910381265-1",
+          "status": "succeeded",
+          "target_url": "https://www.npmjs.com/package/@g-digital/mcp-ead-enterprise-suite/v/2.3.0"
+        }
+      ],
+      "last_attempt_at": "2026-12-16T21:39:48.827Z",
+      "status": "succeeded",
+      "target_url": "https://www.npmjs.com/package/@g-digital/mcp-ead-enterprise-suite/v/2.3.0",
+      "version_published": "2.3.0"
+    }
+  },
+  "updated_at": "2026-12-16T21:39:48.827Z",
+  "version": "2.3.0"
+}
