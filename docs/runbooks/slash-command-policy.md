@@ -26,7 +26,7 @@ Anything else (`triage`, `read`, `none`, or any future role we don't recognize) 
 
 Three points anchor the policy:
 
-1. **The dispatcher consumes CI minutes.** `/retry-publish` triggers `publish.yml`, which is one of our most expensive workflows (multi-track gates, MCPB bundle build, multiple registry publishes). A read-only commenter could otherwise burn CI minutes from a public-PR drive-by.
+1. **The dispatcher consumes CI minutes.** `/retry-publish` triggers `publish.yml`, which is one of our most expensive workflows (multi-track gates, n8n node build, multiple registry publishes). A read-only commenter could otherwise burn CI minutes from a public-PR drive-by.
 
 2. **Write-equivalent users could already do this another way.** Anyone with push access can push a `v*` tag and trigger the same workflow. The slash-command isn't a privilege escalation — it's a UX shortcut for people who already have the underlying authority.
 

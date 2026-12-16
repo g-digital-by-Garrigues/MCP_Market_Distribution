@@ -53,4 +53,3 @@ Every skill emits a structured `{ step, cause, action }` report on the failure p
 - `_bmad-output/planning-artifacts/human-setup-runbook.md` — the complete 20-task human setup runbook (this document covers only the automatable subset).
 - `docs/runbooks/bot-pat-rotation.md` *(Story 6.3, pending)* — how to rotate `BOT_PAT` once the dedicated bot account exists at Garrigues IT.
 - `docs/runbooks/npm-trusted-publisher-setup.md` *(Story 6.1, pending)* — security rationale + rotation playbook for npm Trusted Publishing.
-- `docs/runbooks/smithery-fallback.md` *(Story 6.2, pending)* — what to do when Smithery deploy verification times out.

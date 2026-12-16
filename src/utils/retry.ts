@@ -1,5 +1,5 @@
 // Story 4.1: shared retry-with-backoff utility for every external call in
-// Epic 4 publishers (Smithery API, gh PR/issue creation, mcp.so issue).
+// Epic 4 publishers (gh PR/issue creation, mcp.so issue).
 //
 // The 3-attempt [30s, 2m, 5m] pattern matches the idempotency check
 // (Story 3.1) so engineers see consistent semantics across the pipeline.

@@ -13,7 +13,7 @@ import {
 
 // Story 18.7 (AC7): the release note is REQUIRED on every real publish, and the
 // requirement is enforced in `setup` — before npm, Docker Hub, the registry,
-// Smithery or n8n has done anything.
+// n8n has done anything.
 //
 // Why fail-closed, and why here:
 //   - Epic 15's rule: a gate that cannot verify must fail. An OPTIONAL surface

@@ -16,7 +16,6 @@ import {
 import { validateSourceFolder } from '../validators/validate-source-folder.js';
 import { generateEnvironmentVariables } from '../generators/generate-environment-variables.js';
 import { generateServerJson } from '../generators/generate-server-json.js';
-import { generateSmitheryYaml } from '../generators/generate-smithery-yaml.js';
 import {
   generateAllInstallBlocks,
   SUPPORTED_CLIENT_IDS,
@@ -112,6 +111,13 @@ async function readJson(filePath: string): Promise<Record<string, unknown>> {
   const raw = await fs.readFile(filePath, 'utf8');
   return JSON.parse(raw) as Record<string, unknown>;
 }
+
+/**
+ * Files an earlier pipeline version wrote into the product repo and this one no longer
+ * produces. /prep-mcp deletes them so they do not linger with a stale version.
+ * `smithery.yaml`: Smithery closed its publishing on 2026-10-31.
+ */
+export const RETIRED_ARTIFACTS: readonly string[] = ['smithery.yaml'];
 
 async function writeFileSafely(filePath: string, content: string): Promise<number> {
   await fs.mkdir(path.dirname(filePath), { recursive: true });
@@ -215,10 +221,11 @@ export async function prepMcp(opts: PrepMcpOptions): Promise<PrepMcpResult> {
     version,
   });
 
-  // Step 5: smithery.yaml (Story 1.7)
-  const smithery = await generateSmitheryYaml({
-    environmentVariables: envManifest.environmentVariables,
-  });
+  // Step 5 (retired): smithery.yaml. Smithery closed its publishing on 2026-10-31
+  // (API, accounts and CLI gone; see https://smithery.ai/future), so the pipeline no
+  // longer publishes there and no longer writes the file. A copy left by an earlier
+  // bump is removed below, so a product repo does not keep a stale config for a
+  // store we no longer reach.
 
   // Step 6: install blocks (Story 1.8)
   //
@@ -261,7 +268,6 @@ export async function prepMcp(opts: PrepMcpOptions): Promise<PrepMcpResult> {
   const artifacts: PrepMcpArtifact[] = [];
   const writes: Array<[string, string]> = [
     ['server.json', serverJson.json + '\n'],
-    ['smithery.yaml', smithery.yaml],
     ['README.md', readme.markdown],
     ['environmentVariables.json', safeStableStringify(envManifest, 2) + '\n'],
     ['package.json', safeStableStringify(updatedPkg, 2) + '\n'],
@@ -275,6 +281,11 @@ export async function prepMcp(opts: PrepMcpOptions): Promise<PrepMcpResult> {
     const block = installBlocks[clientId];
     const bytes = await writeFileSafely(path.join(mcpFolder, rel), block.markdown);
     artifacts.push({ relativePath: rel.replace(/\\/g, '/'), bytes });
+  }
+  // Retired artifacts: delete them if an earlier bump left them (the commit below
+  // stages the whole clone, so the deletion lands in the same commit).
+  for (const rel of RETIRED_ARTIFACTS) {
+    await fs.rm(path.join(mcpFolder, rel), { force: true });
   }
 
   // Step 8b: generate n8n adapter source into n8n-node/ (when n8n is a target)
@@ -300,7 +311,7 @@ export async function prepMcp(opts: PrepMcpOptions): Promise<PrepMcpResult> {
       //
       // Recoverable (#202's reason for the catch-all, kept): the source MCP could not
       // be LAUNCHED — unbuilt dist/, missing deps, a dev box. The bump's server.json /
-      // smithery.yaml / README / install blocks are already written and valid, so the
+      // README / install blocks are already written and valid, so the
       // operator keeps them and re-runs once the MCP builds.
       //
       // Everything else is the adapter REFUSING a contract it cannot honour: an

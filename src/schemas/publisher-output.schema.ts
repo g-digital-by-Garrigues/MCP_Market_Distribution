@@ -8,12 +8,12 @@ import { z } from 'zod';
 //
 //   target            — the canonical target identifier (matches the action
 //                       directory name minus the `publish-` prefix, e.g.
-//                       'npm', 'docker-hub', 'mcp-publisher', 'smithery').
+//                       'npm', 'docker-hub', 'mcp-publisher', 'n8n').
 //   status            — succeeded: actually published / would have published.
 //                       skipped:   publisher did not produce the artifact in
 //                                  this run. TWO causes share this status:
 //                                    (a) Intentional skip — target disabled
-//                                        (e.g. smithery in v1.0). In this
+//                                        (listed in skip_targets). In this
 //                                        case version_published is null.
 //                                    (b) Idempotency hit — version was
 //                                        already live on the target. In

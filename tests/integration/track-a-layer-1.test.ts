@@ -33,22 +33,6 @@ const VALID_SERVER_JSON = {
   version: '1.0.0',
 };
 
-const VALID_SMITHERY_YAML = [
-  '# Smithery configuration (v1)',
-  'configSchema:',
-  '  $schema: "https://json-schema.org/draft/2020-12/schema"',
-  '  properties:',
-  '    EADTRUST_API_KEY:',
-  '      description: "EADTrust API key"',
-  '      format: "password"',
-  '      type: "string"',
-  '  required:',
-  '    - EADTRUST_API_KEY',
-  '  type: "object"',
-  'runtime: "typescript"',
-  '',
-].join('\n');
-
 const MIT_LICENSE = `MIT License
 
 Copyright (c) 2026 J&A Garrigues
@@ -69,7 +53,6 @@ Copyright (C) 2007 Free Software Foundation, Inc.`;
 interface FixtureOverrides {
   licenseContent?: string | null;
   serverJsonContent?: string | null;
-  smitheryYamlContent?: string | null;
   removeSource?: '.env.example' | 'README.md' | 'package.json';
   configLicense?: 'MIT' | 'Apache-2.0';
 }
@@ -113,11 +96,6 @@ async function seedFixture(overrides: FixtureOverrides = {}): Promise<string> {
     await fs.writeFile(path.join(mcpFolder, 'server.json'), overrides.serverJsonContent, 'utf8');
   }
 
-  if (overrides.smitheryYamlContent === undefined) {
-    await fs.writeFile(path.join(mcpFolder, 'smithery.yaml'), VALID_SMITHERY_YAML, 'utf8');
-  } else if (overrides.smitheryYamlContent !== null) {
-    await fs.writeFile(path.join(mcpFolder, 'smithery.yaml'), overrides.smitheryYamlContent, 'utf8');
-  }
 
   return repoRoot;
 }
@@ -136,7 +114,7 @@ describe('Track A — Layer 1 static validation gate', () => {
     expect(result.log.event).toBe('gate.layer_1_passed');
     expect(result.log.pipeline_run_id).toBe('run-42');
     expect(result.checks.map((c) => c.name).sort()).toEqual(
-      ['license', 'server-json', 'smithery-yaml', 'source-folder'],
+      ['license', 'server-json', 'source-folder'],
     );
   });
 
@@ -183,15 +161,15 @@ describe('Track A — Layer 1 static validation gate', () => {
     expect(serverError!.action).toMatch(/prep-mcp/);
   });
 
-  it('failure mode 4: smithery.yaml is malformed YAML', async () => {
-    repoRoot = await seedFixture({
-      smitheryYamlContent: 'runtime: typescript\nconfigSchema: { not: closed',
-    });
+  it('no longer looks at smithery.yaml (Smithery closed its publishing on 2026-10-31)', async () => {
+    repoRoot = await seedFixture();
+    await fs.writeFile(
+      path.join(repoRoot, 'pending-to-publish', MCP_NAME, 'smithery.yaml'),
+      'runtime: typescript\nconfigSchema: { not: closed',
+      'utf8',
+    );
     const result = await runTrackALayer1({ repoRoot, mcpName: MCP_NAME });
-    expect(result.passed).toBe(false);
-    const yamlError = result.errors.find((e) => e.check === 'smithery_yaml');
-    expect(yamlError).toBeDefined();
-    expect(yamlError!.observation).toMatch(/parse|YAML/);
+    expect(result.passed).toBe(true);
   });
 
   it('every emitted error carries the canonical stage/layer/target shape', async () => {

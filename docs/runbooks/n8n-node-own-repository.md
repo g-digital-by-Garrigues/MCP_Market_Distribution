@@ -145,7 +145,7 @@ not allow it by default) · Allow npm dist-tag: unchecked. Do not delete the exi
 ```bash
 # a) MCP repo: from main == origin/main, clean
 git -C pending-to-publish/<mcp> tag v<version> && git -C pending-to-publish/<mcp> push origin v<version>
-#    wait for its run. Expected failures: "MCP Official Registry" (see below) and "Smithery".
+#    wait for its run. Expected failure: "MCP Official Registry" (see below).
 # b) mirror: from main == origin/main, clean
 git -C ../../<mirror> tag v<version> && git -C ../../<mirror> push origin v<version>
 #    wait for its run: 14 jobs green, the last real one "Publish n8n community node".
@@ -259,11 +259,9 @@ had not worked from n8n since it was added, and it was the rewording that found 
   and 2.1.3 are what runs. The upgrades were done with `npm install` inside the
   container, which n8n's own record of community packages does not see. To read the
   installed version, look at `nodes/package.json` in the container.
-- **Smithery accepts none of the three** — pending fix, #285. GoCertius and the Suite
-  get a 403 (Smithery removed updates by this path); EAD Factory is refused before that,
-  with `400 Invalid config schema: cannot have more than 20 properties`: the pipeline
-  sends every variable the server declares (24), and the other two send 19. It is why
-  every MCP-repo tag run of step 7 ends red.
+- **Smithery is no longer a store** (removed 2026-12-16, #285). Smithery closed its
+  publishing on 2026-10-31 (API, accounts and CLI; https://smithery.ai/future); the 403
+  "Updating servers has been removed" every tag run showed was that closure, not our token.
 - **When the notice service refuses a request, the user sees n8n's generic text, not the
   service's reason** — not looked into. It came up on 2026-12-14 with a test that was
   not repeatable and was read as a platform fault: the saved workflow `testEfNotif150`

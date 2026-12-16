@@ -203,6 +203,8 @@ describe('resolveRunTargets', () => {
       l = mergePublisherOutput(l, out(id, 'succeeded'), 'run-1', NOW);
     }
     l = mergePublisherOutput(l, out('mcp-publisher', 'failed'), 'run-1', NOW);
+    // A ledger written before Smithery was retired (2026-12) still carries its
+    // failed entry; it must not bring a target that no longer exists back.
     l = mergePublisherOutput(l, out('smithery', 'failed'), 'run-1', NOW);
     return l;
   }
@@ -211,7 +213,7 @@ describe('resolveRunTargets', () => {
     // make-rom never records an entry (no product publishes it yet), so it stays in
     // scope here; the workflow's own gating keeps it from running. What matters is
     // that nothing already published comes back.
-    const expected = ['make-rom', 'mcp-publisher', 'smithery'];
+    const expected = ['make-rom', 'mcp-publisher'];
     expect([...resolveRunTargets(published(), 'all', 'both')].sort()).toEqual(expected);
     expect([...resolveRunTargets(published())].sort()).toEqual(expected);
   });

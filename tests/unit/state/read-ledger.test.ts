@@ -99,7 +99,7 @@ async function runScript(env: Record<string, string>, cwd: string = REPO_ROOT): 
 }
 
 const ALL_FLAGS = [
-  'run_npm', 'run_docker_hub', 'run_mcp_publisher', 'run_smithery',
+  'run_npm', 'run_docker_hub', 'run_mcp_publisher',
   'run_docker_mcp_catalog', 'run_cline', 'run_mcpso',
   'run_n8n', 'run_make_rom',
 ];
@@ -187,7 +187,7 @@ describe('read-ledger CLI', () => {
       RETRY_STEP: '',
       RETRY_TRACK: 'a',
     }, neutralCwd);
-    const trackA = ['run_npm', 'run_docker_hub', 'run_mcp_publisher', 'run_smithery', 'run_docker_mcp_catalog', 'run_cline', 'run_mcpso'];
+    const trackA = ['run_npm', 'run_docker_hub', 'run_mcp_publisher', 'run_docker_mcp_catalog', 'run_cline', 'run_mcpso'];
     for (const flag of trackA) expect(r.outputs[flag], flag).toBe('true');
     expect(r.outputs.run_n8n).toBe('false');
     expect(r.outputs.run_make_rom).toBe('false');
@@ -222,14 +222,16 @@ describe('read-ledger CLI', () => {
       tempCwd = await fs.mkdtemp(path.join(os.tmpdir(), 'read-ledger-cwd-'));
       await writeTestConfig({
         repoRoot: tempCwd,
-        distributionOverrides: { skip_targets: ['smithery'] },
+        // `smithery` is a retired target id (Smithery closed its publishing on
+        // 2026-10-31): a product repo that still lists it must not break the run.
+        distributionOverrides: { skip_targets: ['mcpso', 'smithery'] },
       });
     });
     afterAll(async () => {
       await fs.rm(tempCwd, { recursive: true, force: true });
     });
 
-    it('skip_targets: ead-factory excludes smithery (per .distribution.yaml) even with no retry filter', async () => {
+    it('skip_targets: ead-factory excludes mcpso (per .distribution.yaml) even with no retry filter, and a retired id is harmless', async () => {
       const r = await runScript(
         {
           MCP_NAME: 'ead-factory',
@@ -241,14 +243,14 @@ describe('read-ledger CLI', () => {
         tempCwd,
       );
       expect(r.exitCode).toBe(0);
-      expect(r.outputs.run_smithery).toBe('false');
-      // The other 6 Track A targets are unaffected.
+      expect(r.outputs.run_mcpso).toBe('false');
+      expect(r.outputs.run_smithery).toBeUndefined();
+      // The other 5 Track A targets are unaffected.
       expect(r.outputs.run_npm).toBe('true');
       expect(r.outputs.run_docker_hub).toBe('true');
       expect(r.outputs.run_mcp_publisher).toBe('true');
       expect(r.outputs.run_docker_mcp_catalog).toBe('true');
       expect(r.outputs.run_cline).toBe('true');
-      expect(r.outputs.run_mcpso).toBe('true');
     }, 30_000);
 
     it('skip_targets overrides an explicit retry step (engineer cannot bypass)', async () => {
@@ -257,13 +259,13 @@ describe('read-ledger CLI', () => {
           MCP_NAME: 'ead-factory',
           VERSION: '1.0.0',
           PIPELINE_RUN_ID: 'run-1',
-          RETRY_STEP: 'smithery',
+          RETRY_STEP: 'mcpso',
           RETRY_TRACK: 'both',
         },
         tempCwd,
       );
       expect(r.exitCode).toBe(0);
-      expect(r.outputs.run_smithery).toBe('false');
+      expect(r.outputs.run_mcpso).toBe('false');
     }, 30_000);
   });
 

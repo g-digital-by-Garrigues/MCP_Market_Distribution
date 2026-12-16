@@ -130,7 +130,7 @@ interface RunAdapterBuildOptions {
  * complete the MCP initialize handshake (`stage: 'launch'`). That is an environment
  * fact — an unbuilt `dist/`, uninstalled dependencies, a dev box — not a statement
  * about the product's contract, and it is the case `prepMcp`'s catch-all was added
- * for in #202: the bump's server.json / smithery.yaml / README / install blocks are
+ * for in #202: the bump's server.json / README / install blocks are
  * already written and valid, so the operator gets them and re-runs once the MCP
  * builds.
  *
@@ -355,7 +355,7 @@ export async function runAdapterBuild(opts: RunAdapterBuildOptions): Promise<Ada
     const distribution = await loadDistributionConfig(repoRoot, opts.mcpName);
     // n8n review (2026-07): prefer the SVG (logo_svg_path) when generation ships one;
     // fall back to logo_path (PNG). The destination name is spec.iconFile, kept in
-    // sync by build-node-spec. mcpb/smithery still copy logo_path (PNG) themselves.
+    // sync by build-node-spec.
     const logoRel = distribution.logo_svg_path ?? distribution.logo_path;
     if (logoRel) {
       sourceLogoAbsPath = path.resolve(packageDir, logoRel);

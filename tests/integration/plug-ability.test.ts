@@ -64,18 +64,16 @@ describe('Plug-ability contract (NFR-X3 — Story 4.6)', () => {
     publishYml = yaml.load(await fs.readFile(PUBLISH_YML, 'utf8')) as PublishWorkflow;
   });
 
-  it('at least 7 Track A publisher directories exist (the PRD v1 scope)', () => {
+  it('every Track A target has its publisher directory', () => {
     const trackAExpected = TRACK_A_TARGET_IDS.map((id) => `publish-${id === 'mcp-publisher' ? 'mcp-registry' : id}`);
     for (const dir of trackAExpected) {
       expect(publishDirs).toContain(dir);
     }
   });
 
-  // publish-smithery dropped from the strict-enumeration check below because
-  // Story 5.11 reshaped it as an artifact-consumer (MCPB bundle), same
-  // category as publish-n8n. Those publishers must still carry the 4
-  // canonical inputs (asserted in the next test) but ALSO have extra
-  // artifact-related inputs that don't fit a fixed enumeration.
+  // publish-n8n is an artifact-consumer: it must still carry the 4 canonical
+  // inputs (asserted in the next test) but ALSO has extra artifact-related
+  // inputs that don't fit a fixed enumeration.
   it.each(['publish-npm', 'publish-docker-hub', 'publish-mcp-registry', 'publish-docker-mcp-catalog', 'publish-cline', 'publish-mcpso'])(
     'actions/%s/action.yml conforms to the canonical input/output contract (Track A: exactly 4 canonical inputs)',
     async (dirName) => {
@@ -101,8 +99,8 @@ describe('Plug-ability contract (NFR-X3 — Story 4.6)', () => {
     },
   );
 
-  it.each(['publish-n8n', 'publish-smithery'])(
-    'actions/%s/action.yml (artifact-consumer) still carries the 4 canonical inputs (Track B/C: extras allowed)',
+  it.each(['publish-n8n'])(
+    'actions/%s/action.yml (artifact-consumer) still carries the 4 canonical inputs (Track B: extras allowed)',
     async (dirName) => {
       const actionYmlPath = path.join(ACTIONS_DIR, dirName, 'action.yml');
       const raw = await fs.readFile(actionYmlPath, 'utf8');

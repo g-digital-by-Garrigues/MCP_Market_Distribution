@@ -126,9 +126,9 @@ async function main(): Promise<number> {
   // Read the per-MCP skip_targets list from the MCP repo's
   // .distribution.yaml (cloned by checkout-mcp-source) and remove
   // those targets from runSet. This is the deliberate "this store
-  // isn't ready in this pipeline version" knob. Currently used for
-  // Smithery (v1.0 — see memory/smithery-mcpb-deferred.md), to be
-  // unset for that MCP when v1.1 lands MCPB bundle support.
+  // isn't ready in this pipeline version" knob. An id that is no longer
+  // a target (e.g. `smithery`, retired 2026-12) is harmless: deleting it
+  // from runSet is a no-op.
   //
   // Hard fail on missing/invalid .distribution.yaml. skip_targets is a
   // safety mechanism (we MUST NOT publish to a marketplace the pipeline

@@ -49,7 +49,7 @@ The Make.com "module" metadata. One module per MCP.
 
 ### `connection`
 
-The Make.com "connection" — the auth and config the operator's Make scenarios will reuse across actions. Derived from `server.json#packages[].environmentVariables` (the same source used for npm install blocks and Smithery `configSchema`).
+The Make.com "connection" — the auth and config the operator's Make scenarios will reuse across actions. Derived from `server.json#packages[].environmentVariables` (the same source used for the npm install blocks).
 
 ```json
 {
