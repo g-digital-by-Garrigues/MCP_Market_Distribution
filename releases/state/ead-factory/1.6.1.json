@@ -62,12 +62,20 @@
           "pipeline_run_id": "49910388155-1",
           "status": "failed",
           "target_url": "https://example.invalid/dry-run/mcp-publisher/io.github.g-digital-by-Garrigues%2Fead-factory/1.6.1"
+        },
+        {
+          "at": "2026-12-16T21:51:27.382Z",
+          "attempt": 2,
+          "duration_ms": 1001,
+          "pipeline_run_id": "49913093484-1",
+          "status": "skipped",
+          "target_url": "https://registry.modelcontextprotocol.io/v0/servers/io.github.g-digital-by-Garrigues/ead-factory"
         }
       ],
-      "last_attempt_at": "2026-12-16T21:39:46.437Z",
-      "status": "failed",
-      "target_url": "https://example.invalid/dry-run/mcp-publisher/io.github.g-digital-by-Garrigues%2Fead-factory/1.6.1",
-      "version_published": null
+      "last_attempt_at": "2026-12-16T21:51:27.382Z",
+      "status": "skipped",
+      "target_url": "https://registry.modelcontextprotocol.io/v0/servers/io.github.g-digital-by-Garrigues/ead-factory",
+      "version_published": "1.6.1"
     },
     "mcpso": {
       "attempts": [
@@ -118,6 +126,6 @@
       "version_published": "1.6.1"
     }
   },
-  "updated_at": "2026-12-16T21:43:01.054Z",
+  "updated_at": "2026-12-16T21:51:27.382Z",
   "version": "1.6.1"
 }
