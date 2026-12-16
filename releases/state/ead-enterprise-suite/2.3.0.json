@@ -85,6 +85,22 @@
       "target_url": "https://github.com/chatmcp/mcpso/issues/10023",
       "version_published": "2.3.0"
     },
+    "n8n": {
+      "attempts": [
+        {
+          "at": "2026-12-16T21:43:08.786Z",
+          "attempt": 1,
+          "duration_ms": 26843,
+          "pipeline_run_id": "49911042439-1",
+          "status": "succeeded",
+          "target_url": "https://www.npmjs.com/package/@g-digital/n8n-nodes-ead-enterprise-suite/v/2.3.0"
+        }
+      ],
+      "last_attempt_at": "2026-12-16T21:43:08.786Z",
+      "status": "succeeded",
+      "target_url": "https://www.npmjs.com/package/@g-digital/n8n-nodes-ead-enterprise-suite/v/2.3.0",
+      "version_published": "2.3.0"
+    },
     "npm": {
       "attempts": [
         {
@@ -102,6 +118,6 @@
       "version_published": "2.3.0"
     }
   },
-  "updated_at": "2026-12-16T21:39:48.827Z",
+  "updated_at": "2026-12-16T21:43:08.786Z",
   "version": "2.3.0"
 }
