@@ -70,19 +70,36 @@ describe('parseEnvExample', () => {
   });
 });
 
-async function writeProduct(dir: string, env: string): Promise<void> {
+// What the generator writes into src/server.ts (2917b10, its #139) for a product
+// whose HTTP mode exchanges the caller's user key: GoCertius and EAD Enterprise
+// Suite, never EAD Factory.
+const SERVER_TS_REMOTE_USER_KEY = `await startServer({
+  name: "test-mcp",
+  remoteUserKey: { defaultApiBaseUrl: "https://api.example.test" },
+});
+`;
+const SERVER_TS_TOKEN_ONLY = `await startServer({
+  name: "test-mcp",
+});
+`;
+
+async function writeProduct(dir: string, env: string, serverTs?: string): Promise<void> {
   await fs.mkdir(path.join(dir, 'assets'), { recursive: true });
   await fs.writeFile(path.join(dir, '.env.example'), env);
+  if (serverTs !== undefined) {
+    await fs.mkdir(path.join(dir, 'src'), { recursive: true });
+    await fs.writeFile(path.join(dir, 'src', 'server.ts'), serverTs);
+  }
   await fs.writeFile(
     path.join(dir, 'server.json'),
     JSON.stringify({ description: 'Test MCP server for certified evidence.' }),
   );
 }
 
-async function render(env: string): Promise<{ full: string; short: string }> {
+async function render(env: string, serverTs?: string): Promise<{ full: string; short: string }> {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'dh-overview-'));
   try {
-    await writeProduct(dir, env);
+    await writeProduct(dir, env, serverTs);
     return await renderDockerHubOverview({
       mcpName: 'test-mcp',
       packageDir: dir,
@@ -101,7 +118,7 @@ async function render(env: string): Promise<{ full: string; short: string }> {
 
 describe('renderDockerHubOverview', () => {
   it('fits inside Docker Hub’s cap, with room to grow', async () => {
-    const { full } = await render(ENV_EXAMPLE);
+    const { full } = await render(ENV_EXAMPLE, SERVER_TS_REMOTE_USER_KEY);
     expect(full.length).toBeLessThan(DOCKER_HUB_FULL_DESCRIPTION_MAX);
     // The README did not merely exceed the cap — it was 42,521 bytes by v2.0.0
     // and climbing. A rendered overview that only just fits would be the same
@@ -123,10 +140,47 @@ describe('renderDockerHubOverview', () => {
   });
 
   it('documents the HTTP service mode as it behaves: a Bearer token on every request', async () => {
-    const { full } = await render(ENV_EXAMPLE);
+    const { full } = await render(ENV_EXAMPLE, SERVER_TS_TOKEN_ONLY);
     expect(full).toContain('docker run -d -p 8080:8080 --env-file .env');
     expect(full).toContain('Authorization: Bearer <token>');
     expect(full).toContain('`401`');
+    expect(full).not.toContain('<your user key>');
+  });
+
+  // 2026-12-16, generator 2917b10: over HTTP, GoCertius and EAD Enterprise Suite take
+  // the caller's user key and exchange it themselves; the container needs no .env.
+  // Hugo: the MCP server never offers OAuth, only the user key.
+  it('asks for the user key over HTTP when the image exchanges it, with no .env', async () => {
+    const { full } = await render(ENV_EXAMPLE, SERVER_TS_REMOTE_USER_KEY);
+    const http = full.slice(full.indexOf('**As an HTTP service**'), full.indexOf('## Configuration'));
+    expect(http).toContain('docker run -d -p 8080:8080 gdigital/test:2.0.0');
+    expect(http).not.toContain('--env-file');
+    expect(http).toContain('Authorization: Bearer <your user key>');
+    expect(http).toContain('"type": "http"');
+    expect(http).toContain('"url": "http://<host>:8080/mcp"');
+    expect(http).not.toContain('Bearer <token>');
+    expect(http).not.toMatch(/oauth/i);
+    // The stdio mode is untouched: there the server signs in with its own .env.
+    expect(full).toContain('docker run --rm -i --env-file .env -e MCP_TRANSPORT=stdio');
+  });
+
+  it('keeps the token text for a source built before the exchange existed', async () => {
+    // No src/server.ts at all, or one without the switch: the image cannot take a
+    // user key over HTTP, so the page must not promise it.
+    for (const serverTs of [undefined, SERVER_TS_TOKEN_ONLY]) {
+      const { full } = await render(ENV_EXAMPLE, serverTs);
+      expect(full).toContain('Authorization: Bearer <token>');
+      expect(full).not.toContain('<your user key>');
+    }
+  });
+
+  it('does not claim the image refuses to start without the stdio credentials', async () => {
+    // The image starts over HTTP with no env at all (Track A layer 3 runs it that way).
+    for (const serverTs of [SERVER_TS_REMOTE_USER_KEY, SERVER_TS_TOKEN_ONLY]) {
+      const { full } = await render(ENV_EXAMPLE, serverTs);
+      expect(full).not.toContain('will not start without these');
+      expect(full).toContain('Required in stdio mode');
+    }
   });
 
   it('describes the variables the image actually reads, and cannot invent others', async () => {

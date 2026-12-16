@@ -27,15 +27,35 @@ Without `-e MCP_TRANSPORT=stdio` the container ignores stdin and waits for HTTP 
 
 **As an HTTP service** — publish the port and point your client at `/mcp`:
 
+{{#if remote_user_key}}
+```bash
+docker run -d -p 8080:8080 {{docker_image_name}}:{{version}}
+```
+
+Every request to `http://<host>:8080/mcp` must carry `Authorization: Bearer <your user key>`. The server exchanges each caller's user key for a session with the platform, so the container holds no credential of its own and needs no `.env`. A request without a key is answered `401`, and so is a key the platform refuses, so reaching the port is not enough to act with anyone's account. For an MCP client that speaks HTTP (Claude Code shown):
+
+```json
+{
+  "mcpServers": {
+    "{{mcp_name}}": {
+      "type": "http",
+      "url": "http://<host>:8080/mcp",
+      "headers": { "Authorization": "Bearer <your user key>" }
+    }
+  }
+}
+```
+{{else}}
 ```bash
 docker run -d -p 8080:8080 --env-file .env {{docker_image_name}}:{{version}}
 ```
 
 Every request to `http://<host>:8080/mcp` must carry `Authorization: Bearer <token>` — a valid, unexpired token for the upstream API; a request without one is answered `401`. In this mode the server acts with the caller's token, never with the credentials in its own `.env`, so reaching the port is not enough to act with your account. Keep `MCP_TRANSPORT` out of `.env` and set it on the command line as above.
+{{/if}}
 
 ## Configuration
 
-Required — the server will not start without these:
+Required in stdio mode — the server signs in with these. Over HTTP the image starts without them, because each request brings its own credential:
 
 | Variable | Secret | What it is |
 |---|---|---|
