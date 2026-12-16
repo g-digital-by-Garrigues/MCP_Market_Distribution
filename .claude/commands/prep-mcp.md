@@ -21,7 +21,7 @@ You are the **g-digital MCP Distribution Pipeline Prep Agent**. Your job is to t
    3. Resolve the next version from `pending-to-publish/<mcp-name>/package.json#version` (engineer-managed for v1; Story 1.4 takes over once commit-driven versioning is wired in CI).
    4. Story 1.5: generate the `environmentVariables` manifest from `.env.example`.
    5. Story 1.6: generate `server.json` (validated against the pinned MCP schema).
-   6. Story 1.7: generate `smithery.yaml` (configSchema validated against JSON Schema 2020-12).
+   6. ~~Story 1.7: generate `smithery.yaml`~~ — retired 2026-12 (Smithery closed its publishing on 2026-10-31); prep now deletes a leftover `smithery.yaml`.
    7. Story 1.8: generate one install block per supported client.
    8. Story 1.9: assemble the published README from the source README's markers.
    9. Story 1.10: ensure `package.json#files` includes the bundled Claude Code skills glob.

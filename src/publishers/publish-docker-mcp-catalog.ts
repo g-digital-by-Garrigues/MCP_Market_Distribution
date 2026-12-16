@@ -101,7 +101,7 @@ function defaultExec(
 //
 // Not `Handlebars.registerHelper` on the shared default instance: three other
 // modules already register a GLOBAL `json` with different semantics —
-// generate-n8n-node.ts and generate-mcpb-bundle.ts register a plain
+// generate-n8n-node.ts registers a plain
 // JSON.stringify, generate-server-json.ts registers a key-SORTING one — so
 // which implementation this publisher would get depends on import order.
 // A private environment makes the encoding of a published artifact a property

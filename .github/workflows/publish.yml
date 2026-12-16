@@ -59,7 +59,7 @@ on:
     # Called from each source MCP repo thin publish.yml wrapper.
     # The calling workflow must grant id-token:write, contents:write,
     # and pull-requests:write. All pipeline secrets (BOT_PAT, NPM_TOKEN,
-    # DOCKERHUB_*, SMITHERY_TOKEN) must be org-level or per-repo secrets
+    # DOCKERHUB_*) must be org-level or per-repo secrets
     # in the calling repo so secrets: inherit works.
     inputs:
       mcp_name:
@@ -234,8 +234,8 @@ jobs:
       # Story 8.2: stale-tag pre-hoc detection. Clone the MCP source
       # repo at the resolved repo_ref (the v<version> tag for real
       # publishes, main for dry-runs) and verify that every artifact
-      # declaring a version (package.json, server.json, smithery.yaml,
-      # install-blocks) matches the pipeline's resolved version. Failing
+      # declaring a version (package.json, server.json, install-blocks)
+      # matches the pipeline's resolved version. Failing
       # here short-circuits all downstream jobs before they consume CI
       # minutes — the alternative (Layer 1 gate-time check from Story
       # 8.1) catches the same bug but burns 2-3 minutes more. Both layers
@@ -307,7 +307,7 @@ jobs:
       # preflight and Track A, so nothing external has happened yet.
       #
       # Failing later would be worse than useless: a `github-release` job that
-      # fails after npm, Docker Hub, the registry, Smithery and n8n have all
+      # fails after npm, Docker Hub, the registry and n8n have all
       # published cannot be fixed without another version bump. And failing
       # nowhere is what we had — zero GitHub Releases on two of three products.
       #
@@ -399,7 +399,6 @@ jobs:
   #     was scoped to "Selected repositories" that didn't include EAD).
   #   - BOT_PAT expired/missing public_repo scope → publish-cline /
   #     publish-mcpso / publish-docker-mcp-catalog fail after 20+ min.
-  #   - SMITHERY_TOKEN absent → publish-smithery fails after 25+ min.
   #
   # Skipped on dry-run (the pipeline doesn't touch external auth in dry-
   # run mode). Gate for track-a-layer-1 only — everything else is
@@ -412,7 +411,7 @@ jobs:
     # The job runs on a dry-run too and each check is skipped inside it. It used to be
     # skipped WHOLE (`if: dry_run != 'true'` here), and a skipped job takes every job
     # that depends on it down with it, however far downstream: Layer 1 carried an
-    # `always()` and survived, but Layer 2, Layer 3, Track B, Track C and every
+    # `always()` and survived, but Layer 2, Layer 3, Track B and every
     # publisher did not. So a dry-run stopped after Layer 1 and reported green —
     # from the day this job was added until 2026-12-03, when a dry-run was needed as a
     # real rehearsal and had rehearsed nothing.
@@ -496,25 +495,6 @@ jobs:
           fi
           echo "✓ BOT_PAT: authenticated to GitHub API"
 
-      - name: SMITHERY_TOKEN present
-        if: needs.setup.outputs.dry_run != 'true'
-        env:
-          SMITHERY_TOKEN: ${{ secrets.SMITHERY_TOKEN }}
-        run: |
-          set -euo pipefail
-          if [ -z "${SMITHERY_TOKEN}" ]; then
-            {
-              echo "## ⚠️ Pre-flight WARNING — SMITHERY_TOKEN missing"
-              echo ""
-              echo "publish-smithery will fail unless Smithery is in this MCP's \`.distribution.yaml#skip_targets\`."
-              echo ""
-              echo "**Fix:** mint a Smithery API key with publish scope on \`g-digital/*\` at https://smithery.ai/settings/api-keys, store as \`SMITHERY_TOKEN\` org secret."
-            } >> "$GITHUB_STEP_SUMMARY"
-            echo "::warning::SMITHERY_TOKEN missing — Smithery publish will fail unless explicitly skipped"
-          else
-            echo "✓ SMITHERY_TOKEN: present (scope/validity tested at publish time)"
-          fi
-
       - name: Summary
         if: success() && needs.setup.outputs.dry_run != 'true'
         run: |
@@ -523,7 +503,6 @@ jobs:
             echo ""
             echo "- Docker Hub: authenticated"
             echo "- BOT_PAT: valid"
-            echo "- SMITHERY_TOKEN: present (or skipped if not needed)"
             echo ""
             echo "Pipeline will proceed to gates + publishers."
           } >> "$GITHUB_STEP_SUMMARY"
@@ -542,7 +521,6 @@ jobs:
       run_npm: ${{ steps.read.outputs.run_npm }}
       run_docker_hub: ${{ steps.read.outputs.run_docker_hub }}
       run_mcp_publisher: ${{ steps.read.outputs.run_mcp_publisher }}
-      run_smithery: ${{ steps.read.outputs.run_smithery }}
       run_docker_mcp_catalog: ${{ steps.read.outputs.run_docker_mcp_catalog }}
       run_cline: ${{ steps.read.outputs.run_cline }}
       run_mcpso: ${{ steps.read.outputs.run_mcpso }}
@@ -578,9 +556,8 @@ jobs:
       # Required so read-ledger.ts can load skip_targets from the MCP's
       # .distribution.yaml (Phase C of v1.1 moved per-MCP fields out of
       # this repo's mcp-pipeline.yaml). Without this step, the loader
-      # silently fails and the skip filter is never applied — see the
-      # bug observed in run #25893xxx where publish-smithery executed
-      # despite skip_targets: [smithery].
+      # silently fails and the skip filter is never applied (run #25893xxx
+      # published to a target its skip_targets listed).
       - name: Checkout MCP source
         uses: ./actions/checkout-mcp-source
         with:
@@ -1079,41 +1056,8 @@ jobs:
   # ---------------------------------------------------------------------
   # Epic 4 publishers (Stories 4.2 / 4.3 / 4.4 / 4.5)
   # Independent of each other — run in parallel after the gates pass.
-  # All 4 are non-blocking for the npm/Docker/MCP-Registry "core 3" path.
+  # All are non-blocking for the npm/Docker/MCP-Registry "core 3" path.
   # ---------------------------------------------------------------------
-
-  publish-smithery:
-    name: Publish to Smithery
-    # Story 5.12: rewired from the v1.0 repo-auto-deploy polling shape
-    # (track-a-layer-3 only) to the MCPB-bundle flow. The publisher now
-    # consumes the .mcpb produced by generate-mcpb-bundle and validated
-    # by the Track C gates (layer 1/2/3).
-    needs: [setup, ledger-read, generate-mcpb-bundle, track-c-layer-3]
-    if: |
-      needs.track-c-layer-3.result == 'success'
-      && needs.ledger-read.outputs.run_smithery == 'true'
-    runs-on: ubuntu-latest
-    outputs:
-      result_json: ${{ steps.publish.outputs.result_json }}
-    env:
-      PIPELINE_RUN_ID: ${{ needs.setup.outputs.pipeline_run_id }}
-      DRY_RUN: ${{ needs.setup.outputs.dry_run }}
-    steps:
-      - name: Checkout pipeline
-        uses: actions/checkout@v4
-        with:
-          repository: g-digital-by-Garrigues/MCP_Market_Distribution
-          ref: main
-      - name: Publish via composite action
-        id: publish
-        uses: ./actions/publish-smithery
-        with:
-          mcp_name: ${{ needs.setup.outputs.mcp_name }}
-          version: ${{ needs.setup.outputs.version }}
-          pipeline_run_id: ${{ needs.setup.outputs.pipeline_run_id }}
-          dry_run: ${{ needs.setup.outputs.dry_run }}
-          bundle_artifact_name: ${{ needs.generate-mcpb-bundle.outputs.artifact_name }}
-          smithery_token: ${{ secrets.SMITHERY_TOKEN }}
 
   publish-docker-mcp-catalog:
     name: Publish to Docker MCP Catalog
@@ -1745,208 +1689,6 @@ jobs:
             echo "Created Release $TAG on $OWNER_REPO."
           fi
 
-  # =====================================================================
-  # Track C — MCPB bundle generation + validation gates (Story 5.9–5.10).
-  # Generates a .mcpb file from the source MCP, validates it through the
-  # 3 Track C gates, then publish-smithery (above) uploads to Smithery.
-  # =====================================================================
-
-  generate-mcpb-bundle:
-    name: Generate MCPB bundle (Track C)
-    needs: [setup, ledger-read, track-a-layer-3]
-    if: |
-      needs.track-a-layer-3.result == 'success'
-      && needs.ledger-read.outputs.run_smithery == 'true'
-    runs-on: ubuntu-latest
-    outputs:
-      artifact_name: mcpb-bundle-${{ needs.setup.outputs.mcp_name }}-v${{ needs.setup.outputs.version }}
-    env:
-      PIPELINE_RUN_ID: ${{ needs.setup.outputs.pipeline_run_id }}
-      DRY_RUN: ${{ needs.setup.outputs.dry_run }}
-    steps:
-      - name: Checkout pipeline
-        uses: actions/checkout@v4
-        with:
-          repository: g-digital-by-Garrigues/MCP_Market_Distribution
-          ref: main
-      - name: Checkout MCP source
-        uses: ./actions/checkout-mcp-source
-        with:
-          mcp_name: ${{ needs.setup.outputs.mcp_name }}
-          repo_url: ${{ needs.setup.outputs.repo_url }}
-          repo_ref: ${{ needs.setup.outputs.repo_ref }}
-      - name: Set up pnpm
-        uses: pnpm/action-setup@v4
-        with:
-          version: 9.15.0
-      - name: Set up Node
-        uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: pnpm
-      - name: Install pipeline dependencies
-        run: pnpm install --frozen-lockfile
-      - name: Install + build MCP source
-        # The MCPB generator stages dist/ into the bundle's server/
-        # directory; dist/ must exist before run-mcpb-adapter-build.ts runs.
-        working-directory: pending-to-publish/${{ needs.setup.outputs.mcp_name }}
-        run: |
-          set -euo pipefail
-          if [ -f package-lock.json ]; then
-            npm ci --no-audit --no-fund
-          else
-            npm install --no-audit --no-fund
-          fi
-          npm run build
-      - name: Run MCPB adapter build
-        # Renders the manifest, stages source/, runs `npm install --omit=dev`
-        # in <out>/server/, and `mcpb pack` to produce the .mcpb ZIP.
-        env:
-          MCP_NAME: ${{ needs.setup.outputs.mcp_name }}
-          VERSION: ${{ needs.setup.outputs.version }}
-        run: |
-          set -euo pipefail
-          mkdir -p _mcpb-bundle
-          pnpm tsx src/adapters/mcpb-adapter/run-mcpb-adapter-build.ts \
-            "$MCP_NAME" \
-            "$VERSION" \
-            "pending-to-publish/$MCP_NAME" \
-            "_mcpb-bundle" \
-            "$DRY_RUN"
-      - name: Upload bundle artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: mcpb-bundle-${{ needs.setup.outputs.mcp_name }}-v${{ needs.setup.outputs.version }}
-          path: _mcpb-bundle
-          if-no-files-found: error
-          # `.spec.json` (Layer 1's truth source) and `.mcpb-build.json`
-          # (release-report summary) are dotfiles. Same trap as Track B
-          # — upload-artifact@v4 silently drops them by default.
-          include-hidden-files: true
-
-  track-c-layer-1:
-    name: Track C — Layer 1 (structural lint)
-    needs: [setup, generate-mcpb-bundle]
-    if: needs.generate-mcpb-bundle.result == 'success'
-    runs-on: ubuntu-latest
-    env:
-      PIPELINE_RUN_ID: ${{ needs.setup.outputs.pipeline_run_id }}
-      DRY_RUN: ${{ needs.setup.outputs.dry_run }}
-    steps:
-      - name: Checkout pipeline
-        uses: actions/checkout@v4
-        with:
-          repository: g-digital-by-Garrigues/MCP_Market_Distribution
-          ref: main
-      - name: Download bundle artifact
-        uses: actions/download-artifact@v4
-        with:
-          name: ${{ needs.generate-mcpb-bundle.outputs.artifact_name }}
-          path: _mcpb-bundle
-      - name: Set up pnpm
-        uses: pnpm/action-setup@v4
-        with:
-          version: 9.15.0
-      - name: Set up Node
-        uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: pnpm
-      - name: Install pipeline dependencies
-        run: pnpm install --frozen-lockfile
-      - name: Run Layer 1 lint
-        env:
-          MCP_NAME: ${{ needs.setup.outputs.mcp_name }}
-        run: |
-          set -euo pipefail
-          pnpm tsx src/gates/run-track-c-layer-1.ts \
-            "$MCP_NAME" \
-            "_mcpb-bundle" \
-            "_mcpb-bundle/.spec.json"
-
-  track-c-layer-2:
-    name: Track C — Layer 2 (mcpb validate)
-    needs: [setup, generate-mcpb-bundle, track-c-layer-1]
-    if: needs.track-c-layer-1.result == 'success'
-    runs-on: ubuntu-latest
-    env:
-      PIPELINE_RUN_ID: ${{ needs.setup.outputs.pipeline_run_id }}
-      DRY_RUN: ${{ needs.setup.outputs.dry_run }}
-    steps:
-      - name: Checkout pipeline
-        uses: actions/checkout@v4
-        with:
-          repository: g-digital-by-Garrigues/MCP_Market_Distribution
-          ref: main
-      - name: Download bundle artifact
-        uses: actions/download-artifact@v4
-        with:
-          name: ${{ needs.generate-mcpb-bundle.outputs.artifact_name }}
-          path: _mcpb-bundle
-      - name: Set up pnpm
-        uses: pnpm/action-setup@v4
-        with:
-          version: 9.15.0
-      - name: Set up Node
-        uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: pnpm
-      - name: Install pipeline dependencies
-        run: pnpm install --frozen-lockfile
-      - name: Run Layer 2 (mcpb validate)
-        env:
-          MCP_NAME: ${{ needs.setup.outputs.mcp_name }}
-        run: |
-          set -euo pipefail
-          # `mcpb validate` expects the pre-pack project DIR (with
-          # manifest.json at the root), not the packed .mcpb ZIP. See
-          # the contract note at the top of run-track-c-layer-2.ts.
-          pnpm tsx src/gates/run-track-c-layer-2.ts "$MCP_NAME" "_mcpb-bundle"
-
-  track-c-layer-3:
-    name: Track C — Layer 3 (runtime roundtrip)
-    needs: [setup, generate-mcpb-bundle, track-c-layer-2]
-    if: needs.track-c-layer-2.result == 'success'
-    runs-on: ubuntu-latest
-    env:
-      PIPELINE_RUN_ID: ${{ needs.setup.outputs.pipeline_run_id }}
-      DRY_RUN: ${{ needs.setup.outputs.dry_run }}
-    steps:
-      - name: Checkout pipeline
-        uses: actions/checkout@v4
-        with:
-          repository: g-digital-by-Garrigues/MCP_Market_Distribution
-          ref: main
-      - name: Download bundle artifact
-        uses: actions/download-artifact@v4
-        with:
-          name: ${{ needs.generate-mcpb-bundle.outputs.artifact_name }}
-          path: _mcpb-bundle
-      - name: Set up pnpm
-        uses: pnpm/action-setup@v4
-        with:
-          version: 9.15.0
-      - name: Set up Node
-        uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: pnpm
-      - name: Install pipeline dependencies
-        run: pnpm install --frozen-lockfile
-      - name: Run Layer 3 (runtime roundtrip)
-        # Spawns the bundled server (server/index.js + bundled
-        # node_modules) via inspector-harness and confirms tools/list
-        # returns the same operation set the spec declares.
-        env:
-          MCP_NAME: ${{ needs.setup.outputs.mcp_name }}
-        run: |
-          set -euo pipefail
-          pnpm tsx src/gates/run-track-c-layer-3.ts \
-            "$MCP_NAME" \
-            "_mcpb-bundle" \
-            "_mcpb-bundle/.spec.json"
-
   # ---------------------------------------------------------------------
   # Story 3.7: final-report job — aggregates Track A publishers,
   # commits the release report, and upserts the PR comment.
@@ -1960,7 +1702,6 @@ jobs:
       - publish-npm
       - publish-docker-hub
       - publish-mcp-registry
-      - publish-smithery
       - publish-docker-mcp-catalog
       - publish-cline
       - publish-mcpso
@@ -2016,7 +1757,6 @@ jobs:
             ${{ needs.publish-npm.outputs.result_json || (needs.publish-npm.result == 'skipped' && format('{{"target":"npm","status":"skipped","target_url":"https://example.invalid/skipped/npm","version_published":null,"duration_ms":0,"attempts":1,"dry_run":{0}}}', needs.setup.outputs.dry_run) || format('{{"target":"npm","status":"failed","target_url":"https://example.invalid/skipped/npm","version_published":null,"duration_ms":0,"attempts":1,"dry_run":{0},"error":{{"message":"publish-npm job did not run (skipped or pre-empted by upstream failure).","cause":"Upstream gate or dependency was not successful.","action":"Inspect the workflow run; re-run after fixing the upstream gate."}}}}', needs.setup.outputs.dry_run)) }}
             ${{ needs.publish-docker-hub.outputs.result_json || (needs.publish-docker-hub.result == 'skipped' && format('{{"target":"docker-hub","status":"skipped","target_url":"https://example.invalid/skipped/docker-hub","version_published":null,"duration_ms":0,"attempts":1,"dry_run":{0}}}', needs.setup.outputs.dry_run) || format('{{"target":"docker-hub","status":"failed","target_url":"https://example.invalid/skipped/docker-hub","version_published":null,"duration_ms":0,"attempts":1,"dry_run":{0},"error":{{"message":"publish-docker-hub job did not run.","cause":"Upstream gate or dependency was not successful.","action":"Inspect the workflow run; re-run after fixing the upstream gate."}}}}', needs.setup.outputs.dry_run)) }}
             ${{ needs.publish-mcp-registry.outputs.result_json || (needs.publish-mcp-registry.result == 'skipped' && format('{{"target":"mcp-publisher","status":"skipped","target_url":"https://example.invalid/skipped/mcp-publisher","version_published":null,"duration_ms":0,"attempts":1,"dry_run":{0}}}', needs.setup.outputs.dry_run) || format('{{"target":"mcp-publisher","status":"failed","target_url":"https://example.invalid/skipped/mcp-publisher","version_published":null,"duration_ms":0,"attempts":1,"dry_run":{0},"error":{{"message":"publish-mcp-registry job did not run.","cause":"Upstream npm publish did not succeed.","action":"Re-run /retry-publish?step=mcp-publisher after npm succeeds."}}}}', needs.setup.outputs.dry_run)) }}
-            ${{ needs.publish-smithery.outputs.result_json || (needs.publish-smithery.result == 'skipped' && format('{{"target":"smithery","status":"skipped","target_url":"https://example.invalid/skipped/smithery","version_published":null,"duration_ms":0,"attempts":1,"dry_run":{0}}}', needs.setup.outputs.dry_run) || format('{{"target":"smithery","status":"failed","target_url":"https://example.invalid/skipped/smithery","version_published":null,"duration_ms":0,"attempts":1,"dry_run":{0},"error":{{"message":"publish-smithery job did not run.","cause":"Upstream gate or dependency was not successful.","action":"Inspect the workflow run; re-run after fixing the upstream gate."}}}}', needs.setup.outputs.dry_run)) }}
             ${{ needs.publish-docker-mcp-catalog.outputs.result_json || (needs.publish-docker-mcp-catalog.result == 'skipped' && format('{{"target":"docker-mcp-catalog","status":"skipped","target_url":"https://example.invalid/skipped/docker-mcp-catalog","version_published":null,"duration_ms":0,"attempts":1,"dry_run":{0}}}', needs.setup.outputs.dry_run) || format('{{"target":"docker-mcp-catalog","status":"failed","target_url":"https://example.invalid/skipped/docker-mcp-catalog","version_published":null,"duration_ms":0,"attempts":1,"dry_run":{0},"error":{{"message":"publish-docker-mcp-catalog job did not run.","cause":"Upstream gate or dependency was not successful.","action":"Inspect the workflow run; re-run after fixing the upstream gate."}}}}', needs.setup.outputs.dry_run)) }}
             ${{ needs.publish-cline.outputs.result_json || (needs.publish-cline.result == 'skipped' && format('{{"target":"cline","status":"skipped","target_url":"https://example.invalid/skipped/cline","version_published":null,"duration_ms":0,"attempts":1,"dry_run":{0}}}', needs.setup.outputs.dry_run) || format('{{"target":"cline","status":"failed","target_url":"https://example.invalid/skipped/cline","version_published":null,"duration_ms":0,"attempts":1,"dry_run":{0},"error":{{"message":"publish-cline job did not run.","cause":"Upstream gate or dependency was not successful.","action":"Inspect the workflow run; re-run after fixing the upstream gate."}}}}', needs.setup.outputs.dry_run)) }}
             ${{ needs.publish-mcpso.outputs.result_json || (needs.publish-mcpso.result == 'skipped' && format('{{"target":"mcpso","status":"skipped","target_url":"https://example.invalid/skipped/mcpso","version_published":null,"duration_ms":0,"attempts":1,"dry_run":{0}}}', needs.setup.outputs.dry_run) || format('{{"target":"mcpso","status":"failed","target_url":"https://example.invalid/skipped/mcpso","version_published":null,"duration_ms":0,"attempts":1,"dry_run":{0},"error":{{"message":"publish-mcpso job did not run.","cause":"Upstream gate or dependency was not successful.","action":"Inspect the workflow run; re-run after fixing the upstream gate."}}}}', needs.setup.outputs.dry_run)) }}
@@ -2050,7 +1790,6 @@ jobs:
             ${{ needs.publish-npm.outputs.result_json || '' }}
             ${{ needs.publish-docker-hub.outputs.result_json || '' }}
             ${{ needs.publish-mcp-registry.outputs.result_json || '' }}
-            ${{ needs.publish-smithery.outputs.result_json || '' }}
             ${{ needs.publish-docker-mcp-catalog.outputs.result_json || '' }}
             ${{ needs.publish-cline.outputs.result_json || '' }}
             ${{ needs.publish-mcpso.outputs.result_json || '' }}

@@ -98,7 +98,7 @@ and **withdrawn** — both sides verified the rewrite is a genuine no-op, so it 
 diverges from what generation emitted. Until the schema bump propagates, any gate that
 reads `.artifact_owners_schema_version` must read it from the manifest, never pin it.)
 
-`/prep-mcp` does **not** bump the version — it **reads** it. The resolved version comes from `pending-to-publish/<mcp-name>/package.json#version` and feeds everything downstream (`server.json`, `smithery.yaml`, the install blocks, the n8n node); the only reason prep rewrites `package.json` at all is to pass the bundled-skills `files` glob through `ensureSkillBundle`, which never touches `version`. Leave the version alone and prep will faithfully regenerate every artifact at the version you already published.
+`/prep-mcp` does **not** bump the version — it **reads** it. The resolved version comes from `pending-to-publish/<mcp-name>/package.json#version` and feeds everything downstream (`server.json`, the install blocks, the n8n node); the only reason prep rewrites `package.json` at all is to pass the bundled-skills `files` glob through `ensureSkillBundle`, which never touches `version`. Leave the version alone and prep will faithfully regenerate every artifact at the version you already published.
 
 ```bash
 cd pending-to-publish/<mcp>
@@ -153,12 +153,11 @@ The command takes one positional (the MCP name) plus `--skip-commit` / `--skip-t
 
 This regenerates atomically, at the version it read from `package.json`:
 - `server.json` (MCP Registry manifest)
-- `smithery.yaml`
 - `install-blocks/*.md` (all 8 client install blocks)
 - The auto-generated sections in `README.md`
 - The n8n adapter tree at `pending-to-publish/<mcp>/n8n-node/`
 
-**Why this is non-negotiable:** every artifact must declare the same version. Bumping only `package.json` and skipping prep will publish to npm fine but fail (silently in some cases) at the MCP Registry, Smithery, or n8n.
+**Why this is non-negotiable:** every artifact must declare the same version. Bumping only `package.json` and skipping prep will publish to npm fine but fail (silently in some cases) at the MCP Registry or n8n.
 
 **Check that `n8n-node/` was actually written.** `prep-mcp` stops the bump (exit 1, `step: generate-n8n-adapter`) when the adapter REFUSES the contract — an unmatched auth style, an operation that matched no resource, an unparseable `.github/RELEASE_NOTES.md`, or **a node that would drop an operation the published one offers**. That last one means the product retired something: n8n refuses a release that removes an operation without a new node version, so it has to be recorded first — `docs/n8n-adapter-contract.md` → "Node versions" has the two commands. It still continues, non-fatally, when the source MCP cannot be **launched** (unbuilt `dist/`, missing deps): it prints `[prep-mcp] Warning: could not launch '<mcp>' to build the n8n adapter`, leaves `n8n-node/` **absent** and exits 0. So an absent or unchanged `n8n-node/` is still a failure, not a pass — check for it.
 
@@ -268,7 +267,7 @@ The span is **mandatory on a real publish**. The parser still accepts a markerle
 
 ## After merging a PIPELINE change to `main` (before any release)
 
-`regression-e2e` on a PR is shallow: it runs `publish.yml@main` (not the PR's code) against each source's already-published `@main` version, so the ledger skips the deep gates (Track A L2/L3, Track B, Track C) as idempotent.
+`regression-e2e` on a PR is shallow: it runs `publish.yml@main` (not the PR's code) against each source's already-published `@main` version, so the ledger skips the deep gates (Track A L2/L3, Track B) as idempotent.
 
 **Corrected 2026-09-02:** this section used to say "the deep gates first see your merged code on the post-merge run", and told you to open that run. **There was no post-merge run.** `regression-e2e` triggered on `pull_request` and `workflow_dispatch` only, so the instruction pointed at something that never happened — and between 2026-07-22 and 2026-09-02 nothing ran it at all, which is why a schema break kept prep/bump/publish down for all three products, unseen, for six weeks. What exists now:
 
@@ -301,7 +300,6 @@ Open the latest release report in `_bmad-output/release-reports/<mcp>-v<version>
 | npm | `https://www.npmjs.com/package/@g-digital/mcp-<name>` |
 | Docker Hub | `https://hub.docker.com/r/gdigital/<name>` |
 | MCP Official Registry | `https://registry.modelcontextprotocol.io/v0/servers/io.github.g-digital-by-Garrigues%2F<name>` |
-| Smithery | `https://smithery.ai/server/g-digital/<name>` |
 | n8n npm | `https://www.npmjs.com/package/@g-digital/n8n-nodes-<name>` |
 | GitHub Release | `https://github.com/g-digital-by-Garrigues/<source-mcp-repo>/releases/tag/v<version>` |
 
@@ -371,7 +369,7 @@ Common failure surfaces and the first thing to check:
 | Track A Layer 3: `docker build failed (exit 1): #2 [auth] library/node:pull token` | Docker Hub anon pull rate-limit hit; `docker/login-action` not configured | Verify `DOCKERHUB_USERNAME` + `DOCKERHUB_TOKEN` org secrets exist; pipeline #150 added the login step in L3 |
 | Track A Layer 3: `ERR_PNPM_NO_LOCKFILE` | Dockerfile uses pnpm but project is npm | Rewrite Dockerfile to use `npm ci`. Long-term fix: PR to `@suite/generator` template |
 | Track A Layer 3: `Container did not reach 'healthy' within 60s` | Dockerfile HEALTHCHECK probes HTTP but `MCP_TRANSPORT` not set | Add `ENV MCP_TRANSPORT=http` (or `TRANSPORT=http` for ead-factory) to Dockerfile, bump patch, re-tag |
-| Any publisher: `401`/`403` | Missing secret OR wrong scope | Check the publisher's `cause`/`action` field; verify the named secret exists in the org and has the right scope (e.g. `SMITHERY_TOKEN` for `g-digital/*`, `BOT_PAT` with `public_repo`+`workflow`+`issues:write`) |
+| Any publisher: `401`/`403` | Missing secret OR wrong scope | Check the publisher's `cause`/`action` field; verify the named secret exists in the org and has the right scope (e.g. `BOT_PAT` with `public_repo`+`workflow`+`issues:write`) |
 | publish-npm: `E404` on a brand-new package | Trusted Publisher not yet configured (impossible before first publish) | First publish: temporarily set `NPM_TOKEN` org secret with `@g-digital/*` scope. After first publish, add Trusted Publisher entry on npmjs.com keyed to the source repo's `publish.yml`, then remove `NPM_TOKEN` |
 | publish-mcp-registry: `package-ownership verification failed: mcpName field missing in npm package` | `package.json` doesn't declare `mcpName` field matching `server.json#name` | Add `"mcpName": "io.github.g-digital-by-Garrigues/<name>"` to `package.json`, bump patch |
 

@@ -3,7 +3,6 @@ import path from 'node:path';
 import process from 'node:process';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
-import yaml from 'js-yaml';
 import { Ajv2020 } from 'ajv/dist/2020.js';
 import { loadDistributionConfig } from '../distribution/load-distribution-config.js';
 import type { DistributionConfig } from '../schemas/distribution-config.schema.js';
@@ -50,8 +49,8 @@ export interface RunTrackALayer1Options {
   pipelineRunId?: string;
   /**
    * Story 8.1: when provided, Layer 1 also runs the artifact version
-   * coherence check (package.json#version, server.json#version,
-   * smithery.yaml, install-blocks/*.md must all match expectedVersion).
+   * coherence check (package.json#version, server.json#version and
+   * install-blocks/*.md must all match expectedVersion).
    * The workflow passes the pipeline's `input.version` here. Unit tests
    * may omit it to test the legacy structural gate path in isolation.
    */
@@ -147,53 +146,6 @@ async function checkServerJson(mcpFolder: string): Promise<CheckResult> {
     };
   }
   return { name: 'server-json', passed: true };
-}
-
-async function checkSmitheryYaml(mcpFolder: string): Promise<CheckResult> {
-  const filePath = path.join(mcpFolder, 'smithery.yaml');
-  let raw: string;
-  try {
-    raw = await fs.readFile(filePath, 'utf8');
-  } catch {
-    return {
-      name: 'smithery-yaml',
-      passed: false,
-      error: gateError('smithery_yaml', {
-        observation: `smithery.yaml is absent at ${filePath}.`,
-        cause: 'The prep-mcp orchestrator did not generate smithery.yaml or it was not committed.',
-        action: 'Run /prep-mcp <mcp-name> to regenerate the artifact and commit the result.',
-        source_path: 'smithery.yaml',
-      }),
-    };
-  }
-  let parsed: unknown;
-  try {
-    parsed = yaml.load(raw);
-  } catch (err) {
-    return {
-      name: 'smithery-yaml',
-      passed: false,
-      error: gateError('smithery_yaml', {
-        observation: `smithery.yaml does not parse as YAML: ${(err as Error).message}.`,
-        cause: 'The committed smithery.yaml is malformed (likely a hand-edit broke indentation).',
-        action: 'Run /prep-mcp <mcp-name> to regenerate the artifact and commit the result.',
-        source_path: 'smithery.yaml',
-      }),
-    };
-  }
-  if (typeof parsed !== 'object' || parsed === null) {
-    return {
-      name: 'smithery-yaml',
-      passed: false,
-      error: gateError('smithery_yaml', {
-        observation: 'smithery.yaml parsed but the root is not an object.',
-        cause: 'Smithery expects a top-level mapping (runtime, env, configSchema); the file is something else.',
-        action: 'Run /prep-mcp <mcp-name> to regenerate; the template emits a top-level mapping by construction.',
-        source_path: 'smithery.yaml',
-      }),
-    };
-  }
-  return { name: 'smithery-yaml', passed: true };
 }
 
 async function findLicenseFile(mcpFolder: string): Promise<string | null> {
@@ -306,7 +258,6 @@ export async function runTrackALayer1(
   const checks: CheckResult[] = [];
   checks.push(await checkSource(mcpFolder, distribution));
   checks.push(await checkServerJson(mcpFolder));
-  checks.push(await checkSmitheryYaml(mcpFolder));
   checks.push(await checkLicense(mcpFolder, distribution));
   if (opts.expectedVersion !== undefined && opts.expectedVersion.length > 0) {
     checks.push(await checkVersionCoherence(mcpFolder, opts.mcpName, opts.expectedVersion));

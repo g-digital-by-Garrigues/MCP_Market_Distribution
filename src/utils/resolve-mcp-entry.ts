@@ -4,7 +4,7 @@ import path from 'node:path';
 // Resolve the runnable entry script of an MCP at `mcpFolder` by reading
 // its `package.json#bin`. The bin entry is the source of truth: it's
 // what `npx -y <pkg>` uses, what container ENTRYPOINTs invoke, and
-// what `require.resolve(<pkg>/<bin>)` returns in n8n / mcpb consumers.
+// what `require.resolve(<pkg>/<bin>)` returns in n8n consumers.
 //
 // Returns a path RELATIVE to `mcpFolder` (e.g. `dist/cli.js`). Falls
 // back to `dist/server.js` when `package.json#bin` is absent — this

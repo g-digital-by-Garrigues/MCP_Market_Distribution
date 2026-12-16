@@ -12,7 +12,7 @@ import { DEFAULT_GIT_TAG_PREFIX } from '../schemas/distribution-config.schema.js
 // src/schemas/distribution-config.schema.ts). The job already had the ref the
 // pipeline actually cloned (`needs.setup.outputs.repo_ref`); rebuilding it meant
 // a product with a non-`v` prefix would fail `gh release create --verify-tag`
-// AFTER npm, Docker Hub, the registry, Smithery and n8n had all published —
+// AFTER npm, Docker Hub, the registry and n8n had all published —
 // unfixable without another version bump.
 //
 // Two halves to the fix:

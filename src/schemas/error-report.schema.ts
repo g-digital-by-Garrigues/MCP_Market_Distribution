@@ -9,7 +9,7 @@ import { z } from 'zod';
 //   layer       — for gates only: 1=static, 2=protocol, 3=build (null elsewhere).
 //   target      — for publishers only: the marketplace target name (null elsewhere).
 //   check       — short identifier of the specific check that failed
-//                 (e.g. "source_folder", "tools_call_probe", "smithery_deploy_verify").
+//                 (e.g. "source_folder", "tools_call_probe").
 //   observation — facts observed: what the gate or publisher actually saw.
 //   cause       — interpretation of those facts: why we believe the run failed.
 //   action      — concrete next step the engineer can take to fix and re-run.

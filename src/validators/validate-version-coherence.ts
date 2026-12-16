@@ -75,9 +75,6 @@ export interface ValidateVersionCoherenceOptions {
  *     package.json error from its layer)
  *   - `server.json#version` — MCP Registry manifest version (the file
  *     that bit us on ead-enterprise-suite v1.1.0)
- *   - `smithery.yaml` — checked only if it declares an explicit version
- *     field (v1 of the generator doesn't, but this is forward-compat for
- *     future schema bumps)
  *   - `install-blocks/*.md` — checked only if they contain
  *     `<package_name>@<semver>` patterns (v1 install blocks don't pin
  *     versions, but operators may hand-edit; this catches drift)
@@ -98,12 +95,7 @@ export async function validateVersionCoherence(
     classify('server.json', 'server.json#version', expectedVersion, await readServerJsonVersion(packageDir)),
   );
 
-  // 3. smithery.yaml — soft check (only fires if the YAML declares a top-level `version:` field)
-  checks.push(
-    classify('smithery.yaml', 'smithery.yaml#version', expectedVersion, await readSmitheryVersion(packageDir)),
-  );
-
-  // 4. install-blocks/*.md — one check per file with a version-pinned reference
+  // 3. install-blocks/*.md — one check per file with a version-pinned reference
   for (const ib of await readInstallBlockVersions(packageDir)) {
     checks.push(
       classify(ib.file, `${ib.file}#${ib.context}`, expectedVersion, ib.version),
@@ -142,21 +134,6 @@ async function readJsonField(filePath: string, field: string): Promise<string | 
     const parsed = JSON.parse(raw) as Record<string, unknown>;
     const value = parsed[field];
     return typeof value === 'string' ? value : null;
-  } catch {
-    return null;
-  }
-}
-
-async function readSmitheryVersion(packageDir: string): Promise<string | null> {
-  // Plain regex scan rather than pulling in js-yaml — the validator should be
-  // a fast, dependency-light gate. If the file declares `version: <semver>`
-  // at the root level we catch it; nested version refs (e.g. inside
-  // configSchema) are intentionally ignored.
-  try {
-    const raw = await fs.readFile(path.join(packageDir, 'smithery.yaml'), 'utf8');
-    // Match a top-level (no leading whitespace) `version: <semver>` line.
-    const match = raw.match(/^version:\s*['"]?(\d+\.\d+\.\d+(?:-[\w.]+)?(?:\+[\w.]+)?)['"]?\s*$/m);
-    return match?.[1] ?? null;
   } catch {
     return null;
   }

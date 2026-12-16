@@ -17,12 +17,6 @@ export const OPERATIONAL_ALLOWLIST: readonly string[] = [
   'DOCKERHUB_TOKEN',
   'BOT_PAT',
   'NPM_TOKEN',
-  // SMITHERY_TOKEN — Story 5.12: scoped Smithery service token (minted
-  // via `smithery auth token --policy '{"resources":["<ns>/*"],
-  // "operations":["publish"]}'`) forwarded to the Smithery CLI by the
-  // publish-smithery composite action. Operational publishing
-  // credential, not a consumer one.
-  'SMITHERY_TOKEN',
 ];
 
 const SECRET_REFERENCE_RE = /\$\{\{\s*secrets\.([A-Z][A-Z0-9_]*)\s*\}\}/g;

@@ -171,7 +171,7 @@ export async function runTrackALayer2(
       errors.push(
         gateError('tool_description', {
           observation: `Tool '${tool.name}' has an empty description.`,
-          cause: 'Marketplaces (Smithery, mcp.so) require a non-empty description per tool.',
+          cause: 'Marketplaces (mcp.so, Cline) require a non-empty description per tool.',
           action: `Add a 'description' field when registering '${tool.name}' in src/server.ts.`,
         }),
       );

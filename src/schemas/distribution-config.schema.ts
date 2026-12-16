@@ -68,17 +68,15 @@ export const distributionConfigSchema = z
     track_b_targets: trackBTargetsSchema.optional(),
     // Per-MCP list of target ids the pipeline should NOT publish to.
     // Used to defer a store whose contract the pipeline doesn't yet
-    // satisfy (e.g. Smithery's 2026 model requires MCPB bundles or
-    // self-hosted URL — neither of which v1.0 implements). Items must
-    // match canonical target ids from src/schemas/target-ids.ts.
+    // satisfy. Items should match canonical target ids from
+    // src/schemas/target-ids.ts; an unknown id (e.g. `smithery`, retired
+    // 2026-12 when Smithery closed its publishing) is simply ignored.
     skip_targets: z.array(z.string().min(1)).optional(),
     logo_path: z.string().min(1).optional(),
     // n8n verified-community review (2026-07) asks for SVG icons over PNG. This is
-    // an n8n-ONLY, SVG-only pointer kept SEPARATE from logo_path on purpose: the
-    // .mcpb bundle (Claude Desktop) and Smithery copy logo_path into `icon.png` with
-    // a hardcoded .png name/manifest, so repointing logo_path at an .svg would ship a
-    // mislabelled icon there. When present, the n8n adapter prefers this SVG (shipping
-    // `icon.svg` + `icon: 'file:icon.svg'`); mcpb/smithery keep using logo_path (PNG).
+    // an n8n-ONLY, SVG-only pointer kept SEPARATE from logo_path on purpose:
+    // logo_path is a PNG and stays one (it is the n8n fallback icon). When present,
+    // the n8n adapter prefers this SVG (shipping `icon.svg` + `icon: 'file:icon.svg'`).
     logo_svg_path: z.string().min(1).optional(),
     // Dark-theme companion to logo_svg_path, emitted by generation since 2026-07-22 for
     // all three products. When a product carries both, the n8n node and its credential

@@ -126,7 +126,6 @@ describe('prepMcp orchestrator (integration)', () => {
 
     const expectedFiles = [
       'server.json',
-      'smithery.yaml',
       'README.md',
       'environmentVariables.json',
       'package.json',
@@ -137,6 +136,8 @@ describe('prepMcp orchestrator (integration)', () => {
       const stat = await fs.stat(path.join(fixture.mcpFolder, rel));
       expect(stat.isFile(), `expected ${rel} to be a file`).toBe(true);
     }
+    // Smithery closed its publishing on 2026-10-31: prep no longer writes its config.
+    await expect(fs.stat(path.join(fixture.mcpFolder, 'smithery.yaml'))).rejects.toThrow();
 
     const writtenPkg = JSON.parse(
       await fs.readFile(path.join(fixture.mcpFolder, 'package.json'), 'utf8'),
@@ -201,7 +202,9 @@ describe('prepMcp orchestrator (integration)', () => {
     const git = (args: string[], cwd: string) =>
       spawnSync('git', args, { cwd, stdio: ['ignore', 'pipe', 'pipe'] });
 
-    // Turn the MCP folder into its own repo with its own initial commit.
+    // Turn the MCP folder into its own repo with its own initial commit. It carries a
+    // smithery.yaml from an earlier bump, which prep must now delete in the same commit.
+    await fs.writeFile(path.join(fixture.mcpFolder, 'smithery.yaml'), 'runtime: "typescript"\n', 'utf8');
     git(['init', '-q', '-b', 'main'], fixture.mcpFolder);
     git(['config', 'user.email', 'test@example.com'], fixture.mcpFolder);
     git(['config', 'user.name', 'Test'], fixture.mcpFolder);
@@ -232,7 +235,14 @@ describe('prepMcp orchestrator (integration)', () => {
       fixture.mcpFolder,
     ).stdout.toString();
     expect(committed).toContain('server.json');
+    // The leftover smithery.yaml is deleted, and the deletion is in that same commit.
     expect(committed).toContain('smithery.yaml');
+    await expect(fs.stat(path.join(fixture.mcpFolder, 'smithery.yaml'))).rejects.toThrow();
+    const deleted = git(
+      ['show', '--diff-filter=D', '--name-only', '--pretty=format:', 'HEAD'],
+      fixture.mcpFolder,
+    ).stdout.toString();
+    expect(deleted.trim()).toBe('smithery.yaml');
   });
 });
 
@@ -362,7 +372,7 @@ describe('prepMcp — the n8n adapter\'s hard-fails are not swallowed (F19)', ()
   }, 60_000);
 
   // The reason the catch-all exists, kept: a dev box that cannot START the source MCP
-  // (unbuilt dist/, missing deps) still gets its server.json / smithery.yaml / README
+  // (unbuilt dist/, missing deps) still gets its server.json / README
   // bump. The stock fixture has no runnable entry point, so this is that case.
   it('still completes the bump when the source MCP cannot be launched', async () => {
     const result = await run();

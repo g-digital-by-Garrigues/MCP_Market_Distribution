@@ -16,7 +16,7 @@ Three pipeline publishers use it:
 | [`publish-mcpso`](../../src/publishers/publish-mcpso.ts) | Opens / closes issues on `chatmcp/mcpso` for each MCP version |
 | [`publish-docker-mcp-catalog`](../../src/publishers/publish-docker-mcp-catalog.ts) | Forks `docker/mcp-registry`, pushes a branch, opens a PR; closes stale PRs for prior versions |
 
-None of the OIDC-publishing targets (npm, MCP Official Registry, Smithery) use this PAT — those use the workflow's OIDC token. The PAT is only for **third-party marketplace submissions where we have no other authentication option**.
+None of the OIDC-publishing targets (npm, MCP Official Registry) use this PAT — those use the workflow's OIDC token. The PAT is only for **third-party marketplace submissions where we have no other authentication option**.
 
 ## Required PAT scope
 

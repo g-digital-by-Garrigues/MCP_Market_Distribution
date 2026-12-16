@@ -53,8 +53,8 @@ function statusBadge(row: PublisherOutput): string {
       return '✅ succeeded';
     case 'skipped':
       // `skipped` overloads two distinct end states in the schema:
-      //   1. Intentional skip — publisher never ran (smithery in v1.0,
-      //      or any target with version_published === null). Render as
+      //   1. Intentional skip — publisher never ran (a target listed in
+      //      skip_targets, or any target with version_published === null). Render as
       //      "⏭ skipped" so the reader sees this target was deliberately
       //      not exercised this release.
       //   2. Idempotency hit — the target ALREADY had the requested

@@ -1182,7 +1182,7 @@ function resolveRepoUrl(distribution: DistributionConfig, server: ServerJsonShap
  * without both … inbound Bearer only"). In n8n's credential form there is no such
  * variable, no server to start and no Bearer mode, and the field it sits under is
  * marked required — so the authored text contradicts the form it is shown in. Every
- * OTHER surface (server.json, smithery.yaml, README, Docker Hub) keeps the authored
+ * OTHER surface (server.json, README, Docker Hub) keeps the authored
  * text; only this field and its row in the connector README use this one. EAD
  * Factory (oauth2-client-credentials) keeps its authored gateway-root description.
  */
@@ -1817,8 +1817,8 @@ export async function buildN8nNodeSpec(
     // authStyle drives both the credential allowlist and the execute() token flow.
     authStyle,
     // n8n review (2026-07): prefer an SVG when generation provides one via the
-    // n8n-only logo_svg_path (kept separate from logo_path so mcpb/smithery keep
-    // their PNG — see the schema comment). The node then ships icon.svg and the
+    // n8n-only logo_svg_path (kept separate from logo_path, which stays a PNG — see
+    // the schema comment). The node then ships icon.svg and the
     // templates emit file:icon.svg; otherwise it falls back to logo_path (icon.png).
     ...(distribution.logo_svg_path || distribution.logo_path
       ? {
