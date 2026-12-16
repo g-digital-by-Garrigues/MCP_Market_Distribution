@@ -122,6 +122,27 @@ export async function readSourceRepoUrl(repoRoot: string, mcpName: string): Prom
   return url.trim().replace(/\/+$/, '');
 }
 
+/**
+ * Whether this image's HTTP mode takes the caller's user key in
+ * `Authorization: Bearer` and exchanges it itself (generator 2917b10, its #139:
+ * GoCertius and EAD Enterprise Suite, never EAD Factory).
+ *
+ * Read from the emitted `src/server.ts`, where the generator switches it on with
+ * `remoteUserKey: { defaultApiBaseUrl: … }`, rather than from the product name or
+ * the credential's env var: the overview is rendered from the very source being
+ * published, so a version built before that change keeps the token text, which
+ * is what its image does. If the generator ever renames the option, the page
+ * falls back to the token text, which a session token still satisfies.
+ */
+export async function acceptsRemoteUserKey(packageDir: string): Promise<boolean> {
+  try {
+    const server = await fs.readFile(path.join(packageDir, 'src', 'server.ts'), 'utf8');
+    return /^\s*remoteUserKey\s*:/m.test(server);
+  } catch {
+    return false;
+  }
+}
+
 export interface DockerHubDescriptions {
   /** `full_description` — the repository overview page. */
   full: string;
@@ -156,6 +177,7 @@ export async function renderDockerHubOverview(
     repo_url: input.repoUrl,
     license: input.license,
     release_tag: input.releaseTag,
+    remote_user_key: await acceptsRemoteUserKey(input.packageDir),
     required_env: envVars.filter((e) => e.isRequired),
     optional_env: envVars.filter((e) => !e.isRequired),
   });
