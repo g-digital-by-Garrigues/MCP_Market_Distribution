@@ -1,0 +1,107 @@
+{
+  "mcp_name": "ead-factory",
+  "started_at": "2026-12-16T21:39:46.437Z",
+  "status": "partial",
+  "targets": {
+    "cline": {
+      "attempts": [
+        {
+          "at": "2026-12-16T21:39:46.437Z",
+          "attempt": 1,
+          "duration_ms": 1902,
+          "pipeline_run_id": "49910388155-1",
+          "status": "succeeded",
+          "target_url": "https://github.com/cline/mcp-marketplace/issues/1566"
+        }
+      ],
+      "last_attempt_at": "2026-12-16T21:39:46.437Z",
+      "status": "succeeded",
+      "target_url": "https://github.com/cline/mcp-marketplace/issues/1566",
+      "version_published": "1.6.1"
+    },
+    "docker-hub": {
+      "attempts": [
+        {
+          "at": "2026-12-16T21:39:46.437Z",
+          "attempt": 1,
+          "duration_ms": 118433,
+          "pipeline_run_id": "49910388155-1",
+          "status": "succeeded",
+          "target_url": "https://hub.docker.com/r/gdigital/ead-factory"
+        }
+      ],
+      "last_attempt_at": "2026-12-16T21:39:46.437Z",
+      "status": "succeeded",
+      "target_url": "https://hub.docker.com/r/gdigital/ead-factory",
+      "version_published": "1.6.1"
+    },
+    "docker-mcp-catalog": {
+      "attempts": [
+        {
+          "at": "2026-12-16T21:39:46.437Z",
+          "attempt": 1,
+          "duration_ms": 5649,
+          "error_message": "gh pr create failed: pull request create failed: GraphQL: Repository was archived so is read-only (createPullRequest)",
+          "pipeline_run_id": "49910388155-1",
+          "status": "failed",
+          "target_url": "https://example.invalid/dry-run/docker-mcp-catalog/ead-factory/1.6.1"
+        }
+      ],
+      "last_attempt_at": "2026-12-16T21:39:46.437Z",
+      "status": "failed",
+      "target_url": "https://example.invalid/dry-run/docker-mcp-catalog/ead-factory/1.6.1",
+      "version_published": null
+    },
+    "mcp-publisher": {
+      "attempts": [
+        {
+          "at": "2026-12-16T21:39:46.437Z",
+          "attempt": 1,
+          "duration_ms": 908,
+          "error_message": "mcp-publisher publish --dry-run exited 1: Error: publish failed: server returned status 400: {\"title\":\"Bad Request\",\"status\":400,\"detail\":\"Failed to publish server\",\"errors\":[{\"message\":\"registry validation failed for package 0 (@g-digital/mcp-ead-factory): NPM package '@g-digital/mcp-ead-factory' exists, but version '1.6.1' was not found (status: 404). A newly published release can take a moment to appear on the registry. Wait and retry,",
+          "pipeline_run_id": "49910388155-1",
+          "status": "failed",
+          "target_url": "https://example.invalid/dry-run/mcp-publisher/io.github.g-digital-by-Garrigues%2Fead-factory/1.6.1"
+        }
+      ],
+      "last_attempt_at": "2026-12-16T21:39:46.437Z",
+      "status": "failed",
+      "target_url": "https://example.invalid/dry-run/mcp-publisher/io.github.g-digital-by-Garrigues%2Fead-factory/1.6.1",
+      "version_published": null
+    },
+    "mcpso": {
+      "attempts": [
+        {
+          "at": "2026-12-16T21:39:46.437Z",
+          "attempt": 1,
+          "duration_ms": 2262,
+          "pipeline_run_id": "49910388155-1",
+          "status": "succeeded",
+          "target_url": "https://github.com/chatmcp/mcpso/issues/10024"
+        }
+      ],
+      "last_attempt_at": "2026-12-16T21:39:46.437Z",
+      "status": "succeeded",
+      "target_url": "https://github.com/chatmcp/mcpso/issues/10024",
+      "version_published": "1.6.1"
+    },
+    "npm": {
+      "attempts": [
+        {
+          "at": "2026-12-16T21:39:46.437Z",
+          "attempt": 1,
+          "duration_ms": 6855,
+          "pipeline_run_id": "49910388155-1",
+          "status": "succeeded",
+          "target_url": "https://www.npmjs.com/package/@g-digital/mcp-ead-factory/v/1.6.1"
+        }
+      ],
+      "last_attempt_at": "2026-12-16T21:39:46.437Z",
+      "status": "succeeded",
+      "target_url": "https://www.npmjs.com/package/@g-digital/mcp-ead-factory/v/1.6.1",
+      "version_published": "1.6.1"
+    }
+  },
+  "updated_at": "2026-12-16T21:39:46.437Z",
+  "version": "1.6.1"
+}
