@@ -197,6 +197,8 @@ describe('resolveLedgerRepository', () => {
 
 describe('resolveRunTargets', () => {
   // GoCertius 2.1.1 as the ledger recorded it on 2026-11-28 (first real writes).
+  // Its docker-mcp-catalog entry is from before that store was retired
+  // (2026-12-16); like the smithery one below, it must be ignored.
   function published(): ReturnType<typeof emptyLedger> {
     let l = emptyLedger('gocertius', '2.1.1', NOW);
     for (const id of ['npm', 'docker-hub', 'n8n', 'cline', 'mcpso', 'docker-mcp-catalog']) {

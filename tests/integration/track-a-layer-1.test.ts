@@ -134,7 +134,7 @@ describe('Track A — Layer 1 static validation gate', () => {
     );
     expect(licenseError).toBeDefined();
     expect(licenseError!.action).toBe(
-      'Change LICENSE to MIT or Apache-2.0; Docker MCP Catalog rejects GPL.',
+      'Change LICENSE to MIT or Apache-2.0.',
     );
     expect(licenseError!.source_path).toBe('LICENSE');
     expect(errorReportSchema.safeParse(licenseError).success).toBe(true);

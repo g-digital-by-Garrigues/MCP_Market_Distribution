@@ -26,7 +26,7 @@ Two `actions/github-script@v7` blocks and ~23 multiline `run: |` blocks. Detaile
 #### `Post or update PR comment` step (around line 583) — **extractable**
 
 - **What it does:** Reads `error-report.md`, finds the associated PR via `listPullRequestsAssociatedWithCommit`, upserts a marked comment.
-- **Why extractable:** Same upsert pattern as `src/reporters/pr-comment-upserter.ts` (used by Cline, mcpso, docker-mcp-catalog). The error-report path should call the existing module instead of reimplementing the logic inline. Two implementations means two places to fix the next "duplicate-comment-because-marker-changed" bug.
+- **Why extractable:** Same upsert pattern as `src/reporters/pr-comment-upserter.ts` (used by Cline and mcpso). The error-report path should call the existing module instead of reimplementing the logic inline. Two implementations means two places to fix the next "duplicate-comment-because-marker-changed" bug.
 - **Proposed extraction:** Make this step shell out to `pnpm tsx src/reporters/run-pr-comment-upserter.ts <marker> <body-file>` (the existing module already has the seam — just need a CLI shim).
 - **Size:** ~40 lines.
 

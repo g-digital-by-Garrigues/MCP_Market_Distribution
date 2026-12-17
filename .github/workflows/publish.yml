@@ -398,7 +398,7 @@ jobs:
   #     auth ~10 min in (this happened on EAD v1.2.0 2026-05-26 — bot user
   #     was scoped to "Selected repositories" that didn't include EAD).
   #   - BOT_PAT expired/missing public_repo scope → publish-cline /
-  #     publish-mcpso / publish-docker-mcp-catalog fail after 20+ min.
+  #     publish-mcpso fail after 20+ min.
   #
   # Skipped on dry-run (the pipeline doesn't touch external auth in dry-
   # run mode). Gate for track-a-layer-1 only — everything else is
@@ -462,7 +462,7 @@ jobs:
             {
               echo "## ❌ Pre-flight FAILED — BOT_PAT missing"
               echo ""
-              echo "Required for: orphan-branch ledger commits, Cline/mcp.so issue submission, Docker MCP Catalog PR submission."
+              echo "Required for: orphan-branch ledger commits, Cline/mcp.so issue submission."
               echo ""
               echo "**Fix:** create a fine-grained PAT on the bot account with scopes \`public_repo\`, \`workflow\`, and store as \`BOT_PAT\` org secret."
             } >> "$GITHUB_STEP_SUMMARY"
@@ -489,7 +489,7 @@ jobs:
               echo ""
               echo "Returned scopes: \`$scopes_line\`"
               echo ""
-              echo "Cline / mcp.so / Docker MCP Catalog publishers need \`public_repo\` (or \`repo\`) to file issues / open PRs. Fine-grained tokens may report empty scopes here even when permissions are correctly granted on the target repos — this warning is informational, not blocking."
+              echo "Cline / mcp.so publishers need \`public_repo\` (or \`repo\`) to file issues. Fine-grained tokens may report empty scopes here even when permissions are correctly granted on the target repos — this warning is informational, not blocking."
             } >> "$GITHUB_STEP_SUMMARY"
             echo "::warning::BOT_PAT scopes header doesn't include repo/public_repo (may be a fine-grained PAT — non-blocking)"
           fi
@@ -521,7 +521,6 @@ jobs:
       run_npm: ${{ steps.read.outputs.run_npm }}
       run_docker_hub: ${{ steps.read.outputs.run_docker_hub }}
       run_mcp_publisher: ${{ steps.read.outputs.run_mcp_publisher }}
-      run_docker_mcp_catalog: ${{ steps.read.outputs.run_docker_mcp_catalog }}
       run_cline: ${{ steps.read.outputs.run_cline }}
       run_mcpso: ${{ steps.read.outputs.run_mcpso }}
       run_n8n: ${{ steps.read.outputs.run_n8n }}
@@ -1061,52 +1060,6 @@ jobs:
   # Independent of each other — run in parallel after the gates pass.
   # All are non-blocking for the npm/Docker/MCP-Registry "core 3" path.
   # ---------------------------------------------------------------------
-
-  publish-docker-mcp-catalog:
-    name: Publish to Docker MCP Catalog
-    # Depends on publish-npm because the catalog server.yaml references
-    # the npm package and the issue body uses unpkg.com URLs (logo,
-    # install command). Those URLs don't resolve until the npm package
-    # is actually published.
-    #
-    # The `result == 'skipped'` branch covers retry-only dispatches where
-    # publish-npm is skipped because the ledger already records it as
-    # succeeded for this version (run #25869794563 retry — caught us).
-    needs: [setup, ledger-read, track-a-layer-3, publish-npm]
-    if: |
-      always()
-      && needs.track-a-layer-3.result == 'success'
-      && needs.ledger-read.outputs.run_docker_mcp_catalog == 'true'
-      && (needs.publish-npm.result == 'skipped'
-          || contains(fromJson(needs.publish-npm.outputs.result_json || '{"status":"failed"}').status, 'succeeded')
-          || contains(fromJson(needs.publish-npm.outputs.result_json || '{"status":"failed"}').status, 'skipped'))
-    runs-on: ubuntu-latest
-    outputs:
-      result_json: ${{ steps.publish.outputs.result_json }}
-    env:
-      PIPELINE_RUN_ID: ${{ needs.setup.outputs.pipeline_run_id }}
-      DRY_RUN: ${{ needs.setup.outputs.dry_run }}
-      BOT_PAT: ${{ secrets.BOT_PAT }}
-    steps:
-      - name: Checkout pipeline
-        uses: actions/checkout@v4
-        with:
-          repository: g-digital-by-Garrigues/MCP_Market_Distribution
-          ref: main
-      - name: Checkout MCP source
-        uses: ./actions/checkout-mcp-source
-        with:
-          mcp_name: ${{ needs.setup.outputs.mcp_name }}
-          repo_url: ${{ needs.setup.outputs.repo_url }}
-          repo_ref: ${{ needs.setup.outputs.repo_ref }}
-      - name: Publish via composite action
-        id: publish
-        uses: ./actions/publish-docker-mcp-catalog
-        with:
-          mcp_name: ${{ needs.setup.outputs.mcp_name }}
-          version: ${{ needs.setup.outputs.version }}
-          pipeline_run_id: ${{ needs.setup.outputs.pipeline_run_id }}
-          dry_run: ${{ needs.setup.outputs.dry_run }}
 
   publish-cline:
     name: Publish to Cline Marketplace
@@ -1705,7 +1658,6 @@ jobs:
       - publish-npm
       - publish-docker-hub
       - publish-mcp-registry
-      - publish-docker-mcp-catalog
       - publish-cline
       - publish-mcpso
       - publish-n8n
@@ -1760,7 +1712,6 @@ jobs:
             ${{ needs.publish-npm.outputs.result_json || (needs.publish-npm.result == 'skipped' && format('{{"target":"npm","status":"skipped","target_url":"https://example.invalid/skipped/npm","version_published":null,"duration_ms":0,"attempts":1,"dry_run":{0}}}', needs.setup.outputs.dry_run) || format('{{"target":"npm","status":"failed","target_url":"https://example.invalid/skipped/npm","version_published":null,"duration_ms":0,"attempts":1,"dry_run":{0},"error":{{"message":"publish-npm job did not run (skipped or pre-empted by upstream failure).","cause":"Upstream gate or dependency was not successful.","action":"Inspect the workflow run; re-run after fixing the upstream gate."}}}}', needs.setup.outputs.dry_run)) }}
             ${{ needs.publish-docker-hub.outputs.result_json || (needs.publish-docker-hub.result == 'skipped' && format('{{"target":"docker-hub","status":"skipped","target_url":"https://example.invalid/skipped/docker-hub","version_published":null,"duration_ms":0,"attempts":1,"dry_run":{0}}}', needs.setup.outputs.dry_run) || format('{{"target":"docker-hub","status":"failed","target_url":"https://example.invalid/skipped/docker-hub","version_published":null,"duration_ms":0,"attempts":1,"dry_run":{0},"error":{{"message":"publish-docker-hub job did not run.","cause":"Upstream gate or dependency was not successful.","action":"Inspect the workflow run; re-run after fixing the upstream gate."}}}}', needs.setup.outputs.dry_run)) }}
             ${{ needs.publish-mcp-registry.outputs.result_json || (needs.publish-mcp-registry.result == 'skipped' && format('{{"target":"mcp-publisher","status":"skipped","target_url":"https://example.invalid/skipped/mcp-publisher","version_published":null,"duration_ms":0,"attempts":1,"dry_run":{0}}}', needs.setup.outputs.dry_run) || format('{{"target":"mcp-publisher","status":"failed","target_url":"https://example.invalid/skipped/mcp-publisher","version_published":null,"duration_ms":0,"attempts":1,"dry_run":{0},"error":{{"message":"publish-mcp-registry job did not run.","cause":"Upstream npm publish did not succeed.","action":"Re-run /retry-publish?step=mcp-publisher after npm succeeds."}}}}', needs.setup.outputs.dry_run)) }}
-            ${{ needs.publish-docker-mcp-catalog.outputs.result_json || (needs.publish-docker-mcp-catalog.result == 'skipped' && format('{{"target":"docker-mcp-catalog","status":"skipped","target_url":"https://example.invalid/skipped/docker-mcp-catalog","version_published":null,"duration_ms":0,"attempts":1,"dry_run":{0}}}', needs.setup.outputs.dry_run) || format('{{"target":"docker-mcp-catalog","status":"failed","target_url":"https://example.invalid/skipped/docker-mcp-catalog","version_published":null,"duration_ms":0,"attempts":1,"dry_run":{0},"error":{{"message":"publish-docker-mcp-catalog job did not run.","cause":"Upstream gate or dependency was not successful.","action":"Inspect the workflow run; re-run after fixing the upstream gate."}}}}', needs.setup.outputs.dry_run)) }}
             ${{ needs.publish-cline.outputs.result_json || (needs.publish-cline.result == 'skipped' && format('{{"target":"cline","status":"skipped","target_url":"https://example.invalid/skipped/cline","version_published":null,"duration_ms":0,"attempts":1,"dry_run":{0}}}', needs.setup.outputs.dry_run) || format('{{"target":"cline","status":"failed","target_url":"https://example.invalid/skipped/cline","version_published":null,"duration_ms":0,"attempts":1,"dry_run":{0},"error":{{"message":"publish-cline job did not run.","cause":"Upstream gate or dependency was not successful.","action":"Inspect the workflow run; re-run after fixing the upstream gate."}}}}', needs.setup.outputs.dry_run)) }}
             ${{ needs.publish-mcpso.outputs.result_json || (needs.publish-mcpso.result == 'skipped' && format('{{"target":"mcpso","status":"skipped","target_url":"https://example.invalid/skipped/mcpso","version_published":null,"duration_ms":0,"attempts":1,"dry_run":{0}}}', needs.setup.outputs.dry_run) || format('{{"target":"mcpso","status":"failed","target_url":"https://example.invalid/skipped/mcpso","version_published":null,"duration_ms":0,"attempts":1,"dry_run":{0},"error":{{"message":"publish-mcpso job did not run.","cause":"Upstream gate or dependency was not successful.","action":"Inspect the workflow run; re-run after fixing the upstream gate."}}}}', needs.setup.outputs.dry_run)) }}
             ${{ needs.publish-n8n.outputs.result_json || (needs.publish-n8n.result == 'skipped' && format('{{"target":"n8n","status":"skipped","target_url":"https://example.invalid/skipped/n8n","version_published":null,"duration_ms":0,"attempts":1,"dry_run":{0}}}', needs.setup.outputs.dry_run) || format('{{"target":"n8n","status":"failed","target_url":"https://example.invalid/skipped/n8n","version_published":null,"duration_ms":0,"attempts":1,"dry_run":{0},"error":{{"message":"publish-n8n job did not run.","cause":"Upstream Track B gate or publish-npm dependency was not successful.","action":"Inspect the workflow run; re-run after fixing the upstream gate."}}}}', needs.setup.outputs.dry_run)) }}
@@ -1793,7 +1744,6 @@ jobs:
             ${{ needs.publish-npm.outputs.result_json || '' }}
             ${{ needs.publish-docker-hub.outputs.result_json || '' }}
             ${{ needs.publish-mcp-registry.outputs.result_json || '' }}
-            ${{ needs.publish-docker-mcp-catalog.outputs.result_json || '' }}
             ${{ needs.publish-cline.outputs.result_json || '' }}
             ${{ needs.publish-mcpso.outputs.result_json || '' }}
             ${{ needs.publish-n8n.outputs.result_json || '' }}

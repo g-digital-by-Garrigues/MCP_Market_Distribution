@@ -13,7 +13,6 @@ export const TRACK_A_TARGET_IDS = [
   'npm',
   'docker-hub',
   'mcp-publisher',
-  'docker-mcp-catalog',
   'cline',
   'mcpso',
 ] as const;

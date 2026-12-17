@@ -22,9 +22,9 @@
 // `.catch` on main() didn't surface the crash — the failure was reaching
 // the event loop through a path that bypassed main's promise chain.
 // The v1.0.2 run #25869794563 added the listeners and finally captured
-// the real stack trace. PR #64 originally inlined this pattern in
-// run-publish-docker-mcp-catalog.ts; this helper extracts it for the
-// other 6 publisher runners.
+// the real stack trace. PR #64 originally inlined this pattern in the
+// Docker MCP Catalog runner (retired 2026-12); this helper extracts it
+// for every publisher runner.
 
 import process from 'node:process';
 

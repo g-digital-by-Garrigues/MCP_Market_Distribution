@@ -92,7 +92,8 @@ runs:
         # PublisherOutput to reach the final-report job so it can
         # render the error/cause/action block — without it, engineers
         # see only the generic "did not run" fallback. Caught in v1.0.0
-        # when docker-mcp-catalog swallowed its own error.
+        # when a publisher (the since-retired Docker MCP Catalog one)
+        # swallowed its own error.
         set +e -uo pipefail
         pnpm tsx src/publishers/run-publish-npm.ts > result.json
         exit_code=$?

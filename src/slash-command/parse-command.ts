@@ -94,6 +94,6 @@ export function formatUsageMessage(): string {
     `- \`/retry-publish?track=a\` or \`?track=b\` — retry all targets in one track`,
     `- \`/retry-publish?track=a&bump=<patch|minor|major>\` — retry with a version bump`,
     ``,
-    `Valid step IDs: \`npm\`, \`docker-hub\`, \`mcp-publisher\`, \`docker-mcp-catalog\`, \`cline\`, \`mcpso\`, \`n8n\`, \`make-rom\`.`,
+    `Valid step IDs: \`npm\`, \`docker-hub\`, \`mcp-publisher\`, \`cline\`, \`mcpso\`, \`n8n\`, \`make-rom\`.`,
   ].join('\n');
 }

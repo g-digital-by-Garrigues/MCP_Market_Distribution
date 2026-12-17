@@ -8,13 +8,12 @@ This runbook addresses [Story 6.3](../../_bmad-output/planning-artifacts/epics.m
 
 `BOT_PAT` is a fine-grained GitHub Personal Access Token belonging to the `HA-gdigital` bot account. It's stored as a repo secret on `MCP_Market_Distribution` and threaded through to the calling source MCP repos via `secrets: inherit` in their thin `publish.yml` wrappers.
 
-Three pipeline publishers use it:
+Two pipeline publishers use it (a third, the Docker MCP Catalog, was retired on 2026-12-16 when Docker archived its registry repository):
 
 | Publisher | What it does with the token |
 |---|---|
 | [`publish-cline`](../../src/publishers/publish-cline.ts) | Opens / upserts an issue on `cline/mcp-marketplace` for each MCP |
 | [`publish-mcpso`](../../src/publishers/publish-mcpso.ts) | Opens / closes issues on `chatmcp/mcpso` for each MCP version |
-| [`publish-docker-mcp-catalog`](../../src/publishers/publish-docker-mcp-catalog.ts) | Forks `docker/mcp-registry`, pushes a branch, opens a PR; closes stale PRs for prior versions |
 
 None of the OIDC-publishing targets (npm, MCP Official Registry) use this PAT — those use the workflow's OIDC token. The PAT is only for **third-party marketplace submissions where we have no other authentication option**.
 
@@ -22,7 +21,7 @@ None of the OIDC-publishing targets (npm, MCP Official Registry) use this PAT �
 
 **Fine-grained token, minimum scopes:**
 
-- `public_repo` — open issues + PRs on public upstream marketplaces (cline, chatmcp, docker)
+- `public_repo` — open issues on public upstream marketplaces (cline, chatmcp)
 - `read:user` — verify token identity for log events
 
 That's it. The token does **not** need:
@@ -39,16 +38,16 @@ That's it. The token does **not** need:
 
 A classic PAT also works if fine-grained tokens aren't available, but use the same minimum scope (`public_repo` only).
 
-## Why one PAT instead of three
+## Why one PAT instead of one per publisher
 
 Risk acceptance documented during Epic 4 planning (search "Mary's flagged risks" in [`epics.md`](../../_bmad-output/planning-artifacts/epics.md)):
 
-- All three publishers act with **identical permission needs** (open public-repo issues / PRs only).
+- Both publishers act with **identical permission needs** (open public-repo issues only).
 - The blast radius of compromise is bounded by `public_repo` — no private data exposure, no destructive operations on our own infrastructure.
-- Three separate PATs would triple the rotation work and audit surface without reducing exposure (any one of them grants the same level of access).
+- Separate PATs would multiply the rotation work and audit surface without reducing exposure (any one of them grants the same level of access).
 - The bot account has no privileged role anywhere; the PAT is the bot's full power.
 
-Trade-off accepted: a single compromise event invalidates all three publishers' authentication at once. Mitigation: rotate quarterly, monitor failed-auth events in the workflow logs, and use fine-grained tokens (which can be revoked surgically per target repo if needed).
+Trade-off accepted: a single compromise event invalidates both publishers' authentication at once. Mitigation: rotate quarterly, monitor failed-auth events in the workflow logs, and use fine-grained tokens (which can be revoked surgically per target repo if needed).
 
 ## Rotation procedure (target ≤ 20 minutes)
 
@@ -101,7 +100,7 @@ gh workflow run publish.yml \
   --field step=all
 ```
 
-Watch the run. The Cline / mcp.so / Docker MCP Catalog publishers run in dry-run mode without actually opening anything but they DO validate the PAT against the upstreams. If the new token works, those steps return `succeeded`. If the old token (cached, wrong env) is still in play, you'll see 401s in the publisher logs.
+Watch the run. The Cline / mcp.so publishers run in dry-run mode without actually opening anything but they DO validate the PAT against the upstreams. If the new token works, those steps return `succeeded`. If the old token (cached, wrong env) is still in play, you'll see 401s in the publisher logs.
 
 ### 5. Revoke the old token
 
@@ -131,7 +130,7 @@ If you suspect the token is compromised (leaked logs, accidental commit, etc.):
 1. **Skip step 4 (verification)**. Don't wait for a successful dry-run.
 2. Revoke the old token IMMEDIATELY (step 5 first, then steps 1–3).
 3. Trigger a dry-run after the new token is in place to confirm the pipeline still works.
-4. Audit the workflow runs since the last known-good rotation: look for unexpected `target.publish_succeeded` events for cline/mcpso/docker-mcp-catalog. The bot only opens new submissions on real publishes, so unexpected `gh issue create` events in the audit log are the relevant signal.
+4. Audit the workflow runs since the last known-good rotation: look for unexpected `target.publish_succeeded` events for cline/mcpso. The bot only opens new submissions on real publishes, so unexpected `gh issue create` events in the audit log are the relevant signal.
 5. File a security note describing the suspected leak vector so the next rotation is informed.
 
 ## Troubleshooting
@@ -139,7 +138,6 @@ If you suspect the token is compromised (leaked logs, accidental commit, etc.):
 | Symptom | Likely cause | Fix |
 |---|---|---|
 | 401 in `publish-cline` immediately after rotation | Org secret update didn't reach the repos | Re-run `gh secret set ... --repos "..."` with the correct repo list |
-| 403 on `gh pr create` against `docker/mcp-registry` | Fine-grained token missing pull_request: write permission | Re-issue with PR write scope |
 | 403 with "rate limit" body | Bot exceeded GitHub's REST rate limit (5000/hr for authenticated requests) | Wait the reset interval (visible in `X-RateLimit-Reset` response header); for sustained high-frequency publishing, consider talking to GitHub support |
 | Token works in `gh api` but not in the workflow | The workflow is reading a stale cached secret | Cancel any in-flight runs; new runs always re-read secrets |
 | New issues / PRs are being opened by your personal account, not `HA-gdigital` | The PAT was generated from the wrong account | Log out, log in as `HA-gdigital`, redo the rotation |
@@ -147,6 +145,6 @@ If you suspect the token is compromised (leaked logs, accidental commit, etc.):
 ## See also
 
 - [`release-checklist.md`](./release-checklist.md) — pre-publish checklist (assumes `BOT_PAT` is valid)
-- [Cline, mcp.so, Docker MCP Catalog publisher source](../../src/publishers/) — the three modules that consume this token
+- [Cline and mcp.so publisher source](../../src/publishers/) — the two modules that consume this token
 - [Story 6.3 acceptance criteria](../../_bmad-output/planning-artifacts/epics.md) — original requirement
 - [Epic 7 retrospective](../../_bmad-output/implementation-artifacts/epic-7-retro-2026-05-24.md) — quarterly cadence cadence

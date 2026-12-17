@@ -134,7 +134,7 @@ describe('.github/workflows/publish.yml scaffold', () => {
       outputs?: Record<string, string>;
     } | undefined;
     expect(job).toBeDefined();
-    const expected = ['run_npm', 'run_docker_hub', 'run_mcp_publisher', 'run_docker_mcp_catalog', 'run_cline', 'run_mcpso', 'run_n8n', 'run_make_rom', 'ledger_json'];
+    const expected = ['run_npm', 'run_docker_hub', 'run_mcp_publisher', 'run_cline', 'run_mcpso', 'run_n8n', 'run_make_rom', 'ledger_json'];
     for (const key of expected) {
       expect(job!.outputs?.[key], key).toBeDefined();
     }
@@ -166,8 +166,8 @@ describe('.github/workflows/publish.yml scaffold', () => {
     expect(job.needs).toContain('publish-npm');
   });
 
-  it('marketplace publishers (cline / mcpso / docker-mcp-catalog) depend on publish-npm so unpkg.com logo URLs resolve', () => {
-    for (const name of ['publish-cline', 'publish-mcpso', 'publish-docker-mcp-catalog']) {
+  it('marketplace publishers (cline / mcpso) depend on publish-npm so unpkg.com logo URLs resolve', () => {
+    for (const name of ['publish-cline', 'publish-mcpso']) {
       const job = parsed.jobs[name] as unknown as { needs: string[]; if?: string };
       expect(job.needs, name).toContain('publish-npm');
       // The if-guard must check that publish-npm.outputs.result_json indicates 'succeeded',
@@ -177,8 +177,8 @@ describe('.github/workflows/publish.yml scaffold', () => {
     }
   });
 
-  it('Epic 4 publisher jobs (docker-mcp-catalog, cline, mcpso) gate on track-a-layer-3 + ledger-read flag and expose result_json', () => {
-    for (const name of ['publish-docker-mcp-catalog', 'publish-cline', 'publish-mcpso']) {
+  it('Epic 4 publisher jobs (cline, mcpso) gate on track-a-layer-3 + ledger-read flag and expose result_json', () => {
+    for (const name of ['publish-cline', 'publish-mcpso']) {
       const job = parsed.jobs[name] as unknown as {
         needs?: string[];
         if?: string;
@@ -202,7 +202,14 @@ describe('.github/workflows/publish.yml scaffold', () => {
     expect(raw).not.toMatch(/smithery/i);
   });
 
-  it('final-report job runs always() and aggregates all 6 Track A publishers + Track B publish-n8n', () => {
+  it('the Docker MCP Catalog is gone: no job, no run flag, no result in the report or the ledger', () => {
+    // Docker archived docker/mcp-registry on 2026-12-16, so a PR there can no
+    // longer be opened; none of ours had ever been merged.
+    expect(parsed.jobs['publish-docker-mcp-catalog']).toBeUndefined();
+    expect(raw).not.toMatch(/docker-mcp-catalog|docker_mcp_catalog|Docker MCP Catalog/);
+  });
+
+  it('final-report job runs always() and aggregates all 5 Track A publishers + Track B publish-n8n', () => {
     const job = parsed.jobs['final-report'] as unknown as {
       needs: string[];
       if?: string;
@@ -215,7 +222,6 @@ describe('.github/workflows/publish.yml scaffold', () => {
         'publish-npm',
         'publish-docker-hub',
         'publish-mcp-registry',
-        'publish-docker-mcp-catalog',
         'publish-cline',
         'publish-mcpso',
         'publish-n8n',

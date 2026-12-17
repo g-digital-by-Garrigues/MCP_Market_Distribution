@@ -188,7 +188,7 @@ async function checkLicense(
       error: gateError('license', {
         observation: `${path.basename(filePath)} content matches neither 'MIT License' nor 'Apache License, Version 2.0'.`,
         cause: 'The LICENSE file is not one of the two formats every v1 target marketplace accepts.',
-        action: 'Change LICENSE to MIT or Apache-2.0; Docker MCP Catalog rejects GPL.',
+        action: 'Change LICENSE to MIT or Apache-2.0.',
         source_path: path.basename(filePath),
       }),
     };

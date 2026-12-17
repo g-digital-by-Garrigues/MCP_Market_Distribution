@@ -108,9 +108,9 @@ async function readJsonField(file: string, field: string): Promise<string> {
  * The SOURCE MCP repo, from `mcp-pipeline.yaml#mcps.<name>.repo_url`.
  *
  * The overview's documentation links must land on the product's own repo. The
- * other publishers still hardcode the pipeline repo here (see the TODO in
- * publish-docker-mcp-catalog.ts), which sends a reader to a repository that
- * does not contain the server they just pulled.
+ * retired Docker MCP Catalog publisher hardcoded the pipeline repo here, which
+ * sent a reader to a repository that does not contain the server they just
+ * pulled.
  */
 export async function readSourceRepoUrl(repoRoot: string, mcpName: string): Promise<string> {
   const raw = await fs.readFile(path.join(repoRoot, 'mcp-pipeline.yaml'), 'utf8');
