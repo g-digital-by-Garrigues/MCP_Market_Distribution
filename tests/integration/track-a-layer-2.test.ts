@@ -166,34 +166,13 @@ describe('Track A — Layer 2 protocol smoke test gate', () => {
     }
   }, 60_000);
 
-  // tools_yaml_drift cross-check (v1.1 item 5): the Docker MCP Catalog
-  // publisher feeds `.distribution.yaml#tools` to servers/<mcp>/
-  // tools.json. If it drifts from what the server actually advertises via
-  // tools/list, consumers see a wrong tool list. Layer 2 owns the protocol
-  // contract — drift fails the gate.
-
-  it('tools_yaml_drift: yaml tools list matches server → no drift error', async () => {
+  // 2026-12-16: the static `.distribution.yaml#tools` list was cross-checked
+  // against tools/list only because the Docker MCP Catalog publisher shipped
+  // it. That store was retired (Docker archived its registry repository), so
+  // a list that no longer matches the server must not fail a release.
+  it('a static tools list that differs from the server no longer fails the gate', async () => {
     repoRoot = await tempRepoRoot();
     await writeConfig(repoRoot, 'test-mcp', [
-      { name: 'echo', description: 'Echoes the input back.' },
-    ]);
-    const result = await runTrackALayer2({
-      repoRoot,
-      mcpName: 'test-mcp',
-      serverCommand: process.execPath,
-      serverArgs: [STUB_HAPPY],
-      serverCwd: FIXTURES_DIR,
-      sampleInputsPath: SAMPLE_INPUTS_PATH,
-      timeoutMs: 15_000,
-    });
-    expect(result.passed).toBe(true);
-    expect(result.errors.find((e) => e.check === 'tools_yaml_drift')).toBeUndefined();
-  }, 60_000);
-
-  it('tools_yaml_drift: yaml has tool the server does NOT advertise → fails with onlyInYaml drift', async () => {
-    repoRoot = await tempRepoRoot();
-    await writeConfig(repoRoot, 'test-mcp', [
-      { name: 'echo', description: 'Echoes the input back.' },
       { name: 'phantom_tool', description: 'Listed but not implemented.' },
     ]);
     const result = await runTrackALayer2({
@@ -205,50 +184,6 @@ describe('Track A — Layer 2 protocol smoke test gate', () => {
       sampleInputsPath: SAMPLE_INPUTS_PATH,
       timeoutMs: 15_000,
     });
-    expect(result.passed).toBe(false);
-    const drift = result.errors.find((e) => e.check === 'tools_yaml_drift');
-    expect(drift).toBeDefined();
-    expect(drift!.observation).toContain('phantom_tool');
-    expect(drift!.observation).toContain('but NOT advertised by src/server.ts');
-    expect(drift!.action).toContain('Remove the obsolete tool');
-    expect(errorReportSchema.safeParse(drift).success).toBe(true);
-  }, 60_000);
-
-  it('tools_yaml_drift: server advertises a tool MISSING from yaml → fails with onlyInServer drift', async () => {
-    repoRoot = await tempRepoRoot();
-    // Empty tools list — server's 'echo' is not in yaml.
-    await writeConfig(repoRoot, 'test-mcp', []);
-    const result = await runTrackALayer2({
-      repoRoot,
-      mcpName: 'test-mcp',
-      serverCommand: process.execPath,
-      serverArgs: [STUB_HAPPY],
-      serverCwd: FIXTURES_DIR,
-      sampleInputsPath: SAMPLE_INPUTS_PATH,
-      timeoutMs: 15_000,
-    });
-    expect(result.passed).toBe(false);
-    const drift = result.errors.find((e) => e.check === 'tools_yaml_drift');
-    expect(drift).toBeDefined();
-    expect(drift!.observation).toContain('echo');
-    expect(drift!.observation).toContain('missing from mcp-pipeline.yaml');
-    expect(drift!.action).toContain('Add the missing tool');
-  }, 60_000);
-
-  it('tools_yaml_drift: yaml has no `tools` field → drift check is SKIPPED (backward compat)', async () => {
-    repoRoot = await tempRepoRoot();
-    // tools=null → omit the field entirely from the yaml entry.
-    await writeConfig(repoRoot, 'test-mcp', null);
-    const result = await runTrackALayer2({
-      repoRoot,
-      mcpName: 'test-mcp',
-      serverCommand: process.execPath,
-      serverArgs: [STUB_HAPPY],
-      serverCwd: FIXTURES_DIR,
-      sampleInputsPath: SAMPLE_INPUTS_PATH,
-      timeoutMs: 15_000,
-    });
-    // Should pass — no drift error because we didn't opt into the static list.
     expect(result.errors.find((e) => e.check === 'tools_yaml_drift')).toBeUndefined();
     expect(result.passed).toBe(true);
   }, 60_000);

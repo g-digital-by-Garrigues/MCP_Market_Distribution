@@ -25,7 +25,8 @@ describe('parseCommand — valid grammars', () => {
     expect(parseCommand('/retry-publish?step=npm')?.step).toBe('npm');
     expect(parseCommand('/retry-publish?step=docker-hub')?.step).toBe('docker-hub');
     expect(parseCommand('/retry-publish?step=mcp-publisher')?.step).toBe('mcp-publisher');
-    expect(parseCommand('/retry-publish?step=docker-mcp-catalog')?.step).toBe('docker-mcp-catalog');
+    // Retired 2026-12-16 (Docker archived its registry repository).
+    expect(parseCommand('/retry-publish?step=docker-mcp-catalog')).toBeNull();
     expect(parseCommand('/retry-publish?step=n8n')?.step).toBe('n8n');
     expect(parseCommand('/retry-publish?step=make-rom')?.step).toBe('make-rom');
   });

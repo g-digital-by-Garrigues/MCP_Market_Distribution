@@ -305,7 +305,7 @@ Open the latest release report in `_bmad-output/release-reports/<mcp>-v<version>
 
 The GitHub Release is created by the `github-release` job from `.github/RELEASE_NOTES.md`. If it is missing, the job either did not run (check that `publish-npm` succeeded) or 403'd — in which case `BOT_PAT`'s `public_repo` scope is the first thing to check, and [`bot-pat-rotation.md`](./bot-pat-rotation.md) is the runbook.
 
-The Docker MCP Catalog, Cline Marketplace, and mcp.so submissions are open queues — they'll only show the new version after maintainer review.
+The Cline Marketplace and mcp.so submissions are open queues — they'll only show the new version after maintainer review.
 
 ## Submitting a new version to the n8n Creator Portal
 

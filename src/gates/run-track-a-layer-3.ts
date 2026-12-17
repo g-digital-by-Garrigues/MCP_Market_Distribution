@@ -148,7 +148,7 @@ async function checkDockerImage(
   } catch {
     return gateError('docker_build', {
       observation: `No Dockerfile present at ${dockerfile}.`,
-      cause: 'Track A publishes to Docker Hub + the Docker MCP Catalog, so a Dockerfile is required.',
+      cause: 'Track A publishes to Docker Hub, so a Dockerfile is required.',
       action: 'Add a Dockerfile at the MCP root (multi-stage build recommended; see existing g-digital MCPs for a template), then re-tag.',
     });
   }

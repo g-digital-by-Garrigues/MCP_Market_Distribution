@@ -100,7 +100,7 @@ async function runScript(env: Record<string, string>, cwd: string = REPO_ROOT): 
 
 const ALL_FLAGS = [
   'run_npm', 'run_docker_hub', 'run_mcp_publisher',
-  'run_docker_mcp_catalog', 'run_cline', 'run_mcpso',
+  'run_cline', 'run_mcpso',
   'run_n8n', 'run_make_rom',
 ];
 
@@ -187,7 +187,8 @@ describe('read-ledger CLI', () => {
       RETRY_STEP: '',
       RETRY_TRACK: 'a',
     }, neutralCwd);
-    const trackA = ['run_npm', 'run_docker_hub', 'run_mcp_publisher', 'run_docker_mcp_catalog', 'run_cline', 'run_mcpso'];
+    const trackA = ['run_npm', 'run_docker_hub', 'run_mcp_publisher', 'run_cline', 'run_mcpso'];
+    expect(r.outputs.run_docker_mcp_catalog).toBeUndefined();
     for (const flag of trackA) expect(r.outputs[flag], flag).toBe('true');
     expect(r.outputs.run_n8n).toBe('false');
     expect(r.outputs.run_make_rom).toBe('false');
@@ -245,11 +246,11 @@ describe('read-ledger CLI', () => {
       expect(r.exitCode).toBe(0);
       expect(r.outputs.run_mcpso).toBe('false');
       expect(r.outputs.run_smithery).toBeUndefined();
-      // The other 5 Track A targets are unaffected.
+      // The other Track A targets are unaffected.
       expect(r.outputs.run_npm).toBe('true');
       expect(r.outputs.run_docker_hub).toBe('true');
       expect(r.outputs.run_mcp_publisher).toBe('true');
-      expect(r.outputs.run_docker_mcp_catalog).toBe('true');
+      expect(r.outputs.run_docker_mcp_catalog).toBeUndefined();
       expect(r.outputs.run_cline).toBe('true');
     }, 30_000);
 

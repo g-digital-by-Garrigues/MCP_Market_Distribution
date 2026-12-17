@@ -74,7 +74,7 @@ describe('Plug-ability contract (NFR-X3 — Story 4.6)', () => {
   // publish-n8n is an artifact-consumer: it must still carry the 4 canonical
   // inputs (asserted in the next test) but ALSO has extra artifact-related
   // inputs that don't fit a fixed enumeration.
-  it.each(['publish-npm', 'publish-docker-hub', 'publish-mcp-registry', 'publish-docker-mcp-catalog', 'publish-cline', 'publish-mcpso'])(
+  it.each(['publish-npm', 'publish-docker-hub', 'publish-mcp-registry', 'publish-cline', 'publish-mcpso'])(
     'actions/%s/action.yml conforms to the canonical input/output contract (Track A: exactly 4 canonical inputs)',
     async (dirName) => {
       const actionYmlPath = path.join(ACTIONS_DIR, dirName, 'action.yml');

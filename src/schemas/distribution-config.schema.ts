@@ -116,10 +116,11 @@ export const distributionConfigSchema = z
     // flat params (bracketed ones are ignored → unfiltered results), so it sets 'flat';
     // products whose backend expects bracket notation omit this (default).
     query_param_style: z.enum(['bracket', 'flat']).optional(),
-    // Static tool inventory shipped to Docker MCP Catalog. Each entry needs
-    // a non-empty description; the docker-mcp-catalog publisher refuses to
-    // ship an empty list or any tool with a blank description (so reviewers
-    // don't see a half-baked submission).
+    // Static tool inventory, emitted by generation. Only the Docker MCP
+    // Catalog publisher read it, and that store was retired on 2026-12-16
+    // (Docker archived its registry repository). Still accepted, because
+    // .distribution.yaml is generation's file and this reader rejects
+    // unknown fields; nothing in the pipeline reads it any more.
     tools: z
       .array(
         z
