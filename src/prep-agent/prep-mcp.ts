@@ -212,6 +212,7 @@ export async function prepMcp(opts: PrepMcpOptions): Promise<PrepMcpResult> {
       reverse_dns_name: distribution.reverse_dns_name,
       npm_package_name: fullPackageName,
       mcp_schema_version: config.mcp_schema_version,
+      ...(distribution.remote_mcp_url ? { remote_mcp_url: distribution.remote_mcp_url } : {}),
     },
     packageJson: sourcePkgInitial as {
       description?: string;

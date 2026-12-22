@@ -78,6 +78,38 @@ describe('generateServerJson — happy path', () => {
   });
 });
 
+describe('generateServerJson — hosted server (remotes)', () => {
+  const REMOTE = 'https://mcp.g-digital-fixture.io/mcp';
+
+  it('adds one streamable-http remote and keeps the npm package', async () => {
+    const result = await generateServerJson({
+      ...baseOpts(),
+      config: { ...CONFIG, remote_mcp_url: REMOTE },
+    });
+    expect(result.parsed.packages).toHaveLength(1);
+    expect(result.parsed.remotes).toEqual([
+      {
+        headers: [
+          expect.objectContaining({ isRequired: false, isSecret: true, name: 'Authorization' }),
+        ],
+        type: 'streamable-http',
+        url: REMOTE,
+      },
+    ]);
+  });
+
+  it('is byte-identical to before, with no remotes key, when no address is declared', async () => {
+    const without = await generateServerJson(baseOpts());
+    expect(without.parsed).not.toHaveProperty('remotes');
+    const withRemote = await generateServerJson({
+      ...baseOpts(),
+      config: { ...CONFIG, remote_mcp_url: REMOTE },
+    });
+    const { remotes: _remotes, ...rest } = withRemote.parsed;
+    expect(rest).toEqual(without.parsed);
+  });
+});
+
 describe('generateServerJson — NFR-R1 determinism', () => {
   it('serializes with alphabetically ordered keys at every level', async () => {
     const result = await generateServerJson(baseOpts());

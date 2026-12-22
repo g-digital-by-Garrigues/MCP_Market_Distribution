@@ -23,6 +23,8 @@ export interface ServerJsonConfig {
   reverse_dns_name: string;
   npm_package_name: string;
   mcp_schema_version: string;
+  /** `.distribution.yaml#remote_mcp_url`: the hosted server's address, when there is one. */
+  remote_mcp_url?: string;
 }
 
 export interface ServerJsonPackageJsonFields {
@@ -42,6 +44,18 @@ export interface GeneratedServerJson {
   parsed: Record<string, unknown>;
 }
 
+interface RemoteEntry {
+  headers: Array<{
+    description: string;
+    isRequired: boolean;
+    isSecret: boolean;
+    name: string;
+    placeholder: string;
+  }>;
+  type: 'streamable-http';
+  url: string;
+}
+
 interface TemplateData {
   schemaUrl: string;
   description: string;
@@ -53,6 +67,7 @@ interface TemplateData {
     transport: { type: 'stdio' };
     version: string;
   }>;
+  remotes?: RemoteEntry[];
   repository: { source: string; url: string };
   version: string;
   websiteUrl?: string;
@@ -60,6 +75,29 @@ interface TemplateData {
 
 function buildSchemaUrl(mcpSchemaVersion: string): string {
   return `https://static.modelcontextprotocol.io/schemas/${mcpSchemaVersion}/server.schema.json`;
+}
+
+// The header is optional on purpose: the hosted server also takes an EADTrust ID sign-in
+// in the same header, and a client that insists on a key would never start that flow.
+// The user types the whole value, "Bearer " included. A `Bearer {user_key}` template
+// would be sent unresolved, and refused, by a client that was given no key.
+function buildRemotes(url: string): RemoteEntry[] {
+  return [
+    {
+      headers: [
+        {
+          description:
+            'Your User Key, preceded by "Bearer ". Leave it empty if your client signs you in with EADTrust ID instead.',
+          isRequired: false,
+          isSecret: true,
+          name: 'Authorization',
+          placeholder: 'Bearer <your User Key>',
+        },
+      ],
+      type: 'streamable-http',
+      url,
+    },
+  ];
 }
 
 function extractRepositoryUrl(pkg: ServerJsonPackageJsonFields): string {
@@ -134,6 +172,7 @@ export async function generateServerJson(
         version,
       },
     ],
+    ...(config.remote_mcp_url ? { remotes: buildRemotes(config.remote_mcp_url) } : {}),
     repository: { source: 'github', url: extractRepositoryUrl(packageJson) },
     version,
   };

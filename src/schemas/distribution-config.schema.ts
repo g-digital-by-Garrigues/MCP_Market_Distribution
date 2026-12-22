@@ -37,6 +37,35 @@ const trackBTargetsSchema = z.array(z.string().regex(KEBAB_CASE));
 
 const targetOverridesSchema = z.record(z.string(), z.unknown());
 
+// Names reserved by RFC 2606 / RFC 6761, plus loopback. The hosted servers' plan uses
+// `.example` addresses as stand-ins until the real ones are decided, and a version
+// published to the official registry cannot be edited: a stand-in must stop here.
+const PLACEHOLDER_HOST = /(^|\.)(example|invalid|test|localhost|example\.(com|net|org))$/i;
+
+function isPublishableRemoteUrl(value: string): boolean {
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    return false;
+  }
+  return (
+    url.protocol === 'https:' &&
+    url.username === '' &&
+    url.password === '' &&
+    !/[?#{}]/.test(value) &&
+    url.hostname.includes('.') &&
+    !/^[\d.]+$/.test(url.hostname) &&
+    !PLACEHOLDER_HOST.test(url.hostname)
+  );
+}
+
+const remoteMcpUrlSchema = z.string().refine(isPublishableRemoteUrl, {
+  message:
+    "remote_mcp_url must be the hosted server's public https URL (e.g. https://<host>/mcp), without credentials, " +
+    'query, fragment or {placeholders}, and not a reserved name such as .example or localhost. Omit the field until the address is decided',
+});
+
 export const distributionConfigSchema = z
   .object({
     // Bumped when the .distribution.yaml shape changes in a non-backward
@@ -101,6 +130,12 @@ export const distributionConfigSchema = z
     // declares MCP_API_BASE_URL required and omits this fails loudly at the install
     // block, not here. Same `.strict()` lesson as logo_svg_dark_path above.
     api_base_url: z.string().url().nullable().optional(),
+    // Public address of the MCP server EADTrust hosts for this product, declared by
+    // generation (generator #145). It is the full MCP resource URL, the same value the
+    // deployment carries in MCP_OAUTH_RESOURCE_URL. When present, server.json gets a
+    // `remotes` entry next to the npm package; absent, nothing changes. Only for products
+    // whose hosted server accepts a User Key (GoCertius, EAD Enterprise Suite).
+    remote_mcp_url: remoteMcpUrlSchema.optional(),
     bundled_skills: z.array(z.string().min(1)).optional(),
     // Story 13.3 (FR53): per-manager API base-path prefixes for MULTI-MANAGER
     // products (e.g. EAD Factory: { evidence: '/digital-trust', signature:
