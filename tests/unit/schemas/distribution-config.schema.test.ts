@@ -47,6 +47,28 @@ describe('distributionConfigSchema — logo fields (generation-owned, pipeline r
     expect(result.success).toBe(true);
   });
 
+  // Generator #145. `.strict()` rejects an undeclared key, so this has to land first.
+  it('accepts a public https remote_mcp_url, and a config without one', () => {
+    for (const extra of [{}, { remote_mcp_url: 'https://mcp.g-digital-fixture.io/mcp' }]) {
+      expect(distributionConfigSchema.safeParse({ ...validConfig, ...extra }).success).toBe(true);
+    }
+  });
+
+  it.each([
+    'https://mcp-suite.example/mcp',
+    'https://mcp.example.com/mcp',
+    'https://localhost/mcp',
+    'https://127.0.0.1/mcp',
+    'http://mcp.g-digital-fixture.io/mcp',
+    'https://user:pass@mcp.g-digital-fixture.io/mcp',
+    'https://mcp.g-digital-fixture.io/mcp?key=1',
+    'https://{host}.g-digital-fixture.io/mcp',
+    'mcp.g-digital-fixture.io/mcp',
+    '',
+  ])('rejects %s as remote_mcp_url', (remote_mcp_url) => {
+    expect(distributionConfigSchema.safeParse({ ...validConfig, remote_mcp_url }).success).toBe(false);
+  });
+
   it('accepts a config cut before api_base_url existed', () => {
     expect(distributionConfigSchema.safeParse(validConfig).success).toBe(true);
   });
