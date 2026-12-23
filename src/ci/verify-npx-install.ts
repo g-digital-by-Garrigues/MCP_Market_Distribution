@@ -87,44 +87,26 @@ export async function runNpxVerification(
   const errors: ErrorReport[] = [];
 
   if (harness.launch_error) {
-    // "Connection closed" (-32000) during launch can also occur when an
-    // auth-gated MCP exits cleanly during initialize — depending on timing
-    // the Inspector harness may report it as launch_error rather than
-    // initialize_error. Treat it the same way: per FR18 the pipeline cannot
-    // supply consumer credentials, so a Connection closed exit is expected,
-    // not a sign that the artifact is broken. Same rationale as the
-    // initialize_error branch below.
-    const isCredentialGatedExit =
-      /connection closed|-32000/i.test(harness.launch_error);
-    if (!isCredentialGatedExit) {
-      errors.push(
-        publishError('npx_install_path', {
-          observation: `npx -y ${pkg} failed to launch: ${harness.launch_error}`,
-          cause: 'The published package could not be downloaded or executed via npx.',
-          action: `Verify the package's "bin" entry in pending-to-publish/${opts.mcpName}/package.json points at a node-executable file and that the file is included via package.json#files.`,
-        }),
-      );
-    }
+    // Every product answers initialize and tools/list without credentials, so a closed
+    // connection is a failure. It used to be excused as "an auth-gated server", and npm's
+    // own "No matching version found" ends the same way: on 2026-12-23 the check passed for
+    // three packages that had not been installed.
+    errors.push(
+      publishError('npx_install_path', {
+        observation: `npx -y ${pkg} failed to launch: ${harness.launch_error}`,
+        cause: 'The published package could not be downloaded or executed via npx.',
+        action: `Run "npx -y ${pkg}" by hand. If npm does not find the version, it is not served yet: re-run this job later. Otherwise check that the package's "bin" entry in pending-to-publish/${opts.mcpName}/package.json points at a node-executable file included via package.json#files.`,
+      }),
+    );
   } else {
     if (!harness.initialize_succeeded) {
-      // "Connection closed" (-32000) during initialize means the server
-      // launched successfully but exited before completing the handshake —
-      // the typical behaviour of auth-gated MCPs that shut down cleanly
-      // when required credentials are absent. Per FR18 the pipeline cannot
-      // supply consumer credentials, so this is an expected outcome, not
-      // an artifact defect. Treat it as a pass with a note rather than a
-      // failure so auth-gated MCPs don't block their own release.
-      const isCredentialGatedExit =
-        /connection closed|-32000/i.test(harness.initialize_error ?? '');
-      if (!isCredentialGatedExit) {
-        errors.push(
-          publishError('npx_install_path', {
-            observation: `initialize handshake failed via npx: ${harness.initialize_error ?? 'unknown'}`,
-            cause: 'The npx-installed MCP started but did not implement the MCP initialize handshake correctly.',
-            action: `Re-run the Layer 2 gate locally against pending-to-publish/${opts.mcpName}/ — if it passes there but fails via npx, the dist/ output is missing or the bin entry points wrong.`,
-          }),
-        );
-      }
+      errors.push(
+        publishError('npx_install_path', {
+          observation: `initialize handshake failed via npx: ${harness.initialize_error ?? 'unknown'}`,
+          cause: 'The npx-installed MCP did not complete the MCP initialize handshake.',
+          action: `Run "npx -y ${pkg}" by hand to see whether it installs. If it does, re-run the Layer 2 gate locally against pending-to-publish/${opts.mcpName}/ — if it passes there but fails via npx, the dist/ output is missing or the bin entry points wrong.`,
+        }),
+      );
     }
     if (harness.tools_list_error !== undefined) {
       errors.push(
