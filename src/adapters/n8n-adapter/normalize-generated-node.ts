@@ -104,22 +104,34 @@ export function normalizeIdCasing(text: string): string {
   return text.replace(/\b[Ii]d(s?)\b/g, (_match, plural: string) => `ID${plural}`);
 }
 
+// Verbs that open an instruction ("Convert non-PDF to PDF"), so that "Whether to " can
+// go in front. A verb missing here is harmless: the text is kept whole after a neutral
+// opening. A word that is not a verb must not be added.
+const IMPERATIVE_OPENING =
+  /^(?:also\s+)?(?:activate|allow|apply|attach|challenge|convert|create|delete|deliver|embed|exclude|force|generate|hide|include|keep|mark|notify|overwrite|remove|replace|require|return|send|show|skip|use|wait)\s+(?![`"']?(?:true|false)\b)/i;
+
 /**
  * n8n requires a boolean parameter's description to start with "Whether" — an
  * autofixer cannot write that sentence, so the wording is derived here from the
  * description the generator supplied. Applied to the spec before rendering.
+ *
+ * Only a text that opens with an instruction takes "Whether to" in front. Anything else
+ * ("Optional. true embeds…", "Send `false` to keep…") is kept as written after a neutral
+ * opening: gluing "Whether to" to it published sentences such as "Whether to optional" and,
+ * for `autosend`, one that hid which value sends the notification.
  */
 export function whetherizeBooleanDescription(description: string | undefined): string {
   const text = (description ?? '').trim();
-  if (text.length === 0) return 'Whether to enable this option';
+  const neutral = 'Whether to enable this option';
+  if (text.length === 0) return neutral;
   if (/^whether\b/i.test(text)) return text;
   // "Set to true to convert the document" → "Whether to convert the document"
-  const stripped = text
-    .replace(/^(set to true (to|if) |set true (to|if) |if true, |when true, |enables? |enable )/i, '')
-    .trim();
-  const body = stripped.length > 0 ? stripped : text;
-  const lead = /^to\s/i.test(body) ? body : `to ${body.charAt(0).toLowerCase()}${body.slice(1)}`;
-  return `Whether ${lead}`;
+  const body = text.replace(/^(?:set (?:to )?true to |(?:if|when) true, |enables? )/i, '').trim();
+  const setTo = /^set (?:to )?true to \S/i.test(text);
+  if (setTo || IMPERATIVE_OPENING.test(body)) {
+    return `Whether to ${body.charAt(0).toLowerCase()}${body.slice(1)}`;
+  }
+  return `${neutral}. ${text.charAt(0).toUpperCase()}${text.slice(1)}`;
 }
 
 /** Read a JSON file, apply a transform, write it back only if it changed. */

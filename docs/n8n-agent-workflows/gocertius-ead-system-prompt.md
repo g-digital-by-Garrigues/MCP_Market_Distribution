@@ -73,7 +73,7 @@ If you do not already have the userId, call `profile_get` first. It takes no inp
 evidence_group_create(
   id: <UUID v4>,
   caseFileId: <from step 1>,
-  evidenceType: "FILE",          // or PHOTO, VIDEO, WEB_PLUGIN
+  evidenceType: "FILE",          // the only type: any file, images and videos included
   name: "<descriptive name>"
 )
 → returns: evidenceGroupId
