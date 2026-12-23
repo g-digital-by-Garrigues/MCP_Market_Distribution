@@ -1,7 +1,7 @@
 {
   "mcp_name": "ead-enterprise-suite",
   "started_at": "2026-12-23T07:29:16.959Z",
-  "status": "partial",
+  "status": "complete",
   "targets": {
     "cline": {
       "attempts": [
@@ -45,12 +45,20 @@
           "pipeline_run_id": "51275430606-1",
           "status": "failed",
           "target_url": "https://example.invalid/dry-run/mcp-publisher/io.github.g-digital-by-Garrigues%2Fead-enterprise-suite/3.0.0"
+        },
+        {
+          "at": "2026-12-23T07:36:25.886Z",
+          "attempt": 2,
+          "duration_ms": 1002,
+          "pipeline_run_id": "51276902160-1",
+          "status": "skipped",
+          "target_url": "https://registry.modelcontextprotocol.io/v0/servers/io.github.g-digital-by-Garrigues/ead-enterprise-suite"
         }
       ],
-      "last_attempt_at": "2026-12-23T07:29:16.959Z",
-      "status": "failed",
-      "target_url": "https://example.invalid/dry-run/mcp-publisher/io.github.g-digital-by-Garrigues%2Fead-enterprise-suite/3.0.0",
-      "version_published": null
+      "last_attempt_at": "2026-12-23T07:36:25.886Z",
+      "status": "skipped",
+      "target_url": "https://registry.modelcontextprotocol.io/v0/servers/io.github.g-digital-by-Garrigues/ead-enterprise-suite",
+      "version_published": "3.0.0"
     },
     "mcpso": {
       "attempts": [
@@ -85,6 +93,6 @@
       "version_published": "3.0.0"
     }
   },
-  "updated_at": "2026-12-23T07:29:16.959Z",
+  "updated_at": "2026-12-23T07:36:25.886Z",
   "version": "3.0.0"
 }
