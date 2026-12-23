@@ -95,6 +95,22 @@ describe('runNpxVerification', () => {
     });
   });
 
+  it.each(['launch_error', 'initialize_error'] as const)(
+    'fails when the connection closes (%s): a package that npm cannot find ends that way',
+    async (field) => {
+      await withRepoRoot(async (repoRoot) => {
+        harnessMock.mockResolvedValueOnce({
+          initialize_succeeded: false,
+          tools_list: [],
+          sample_call_results: [],
+          [field]: 'MCP error -32000: Connection closed',
+        });
+        const result = await runNpxVerification({ repoRoot, mcpName: 'ead-factory', version: '1.0.0' });
+        expect(result.passed).toBe(false);
+      });
+    },
+  );
+
   it('fails with .distribution.yaml lookup error when the mcp_name is unknown', async () => {
     await withRepoRoot(async (repoRoot) => {
       const result = await runNpxVerification({ repoRoot, mcpName: 'nonexistent', version: '1.0.0' });

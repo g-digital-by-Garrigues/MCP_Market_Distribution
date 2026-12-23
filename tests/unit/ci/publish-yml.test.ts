@@ -161,6 +161,15 @@ describe('.github/workflows/publish.yml scaffold', () => {
     }
   });
 
+  it('publish-npm waits until npm serves the version, only on a real publish and without failing', () => {
+    const steps = (parsed.jobs['publish-npm'] as unknown as { steps: Record<string, unknown>[] }).steps;
+    const publish = steps.findIndex((step) => step.id === 'publish');
+    const wait = steps.findIndex((step) => String(step.run ?? '').includes('src/ci/wait-for-npm.ts'));
+    expect(wait).toBeGreaterThan(publish);
+    expect(steps[wait]?.if).toContain("dry_run != 'true'");
+    expect(steps[wait]?.['continue-on-error']).toBe(true);
+  });
+
   it('publish-mcp-registry depends on publish-npm so package-ownership verification can read mcpName', () => {
     const job = parsed.jobs['publish-mcp-registry'] as unknown as { needs: string[] };
     expect(job.needs).toContain('publish-npm');

@@ -967,6 +967,13 @@ jobs:
           version: ${{ needs.setup.outputs.version }}
           pipeline_run_id: ${{ needs.setup.outputs.pipeline_run_id }}
           dry_run: ${{ needs.setup.outputs.dry_run }}
+      # npm serves a new version minutes after accepting it. Everything downstream that reads
+      # the package (official registry, npx check) needs it there. Never fails the job.
+      - name: Wait until npm serves the version
+        if: needs.setup.outputs.dry_run != 'true' && fromJson(steps.publish.outputs.result_json || '{"status":"failed"}').status == 'succeeded'
+        continue-on-error: true
+        timeout-minutes: 17
+        run: pnpm tsx src/ci/wait-for-npm.ts "${{ needs.setup.outputs.mcp_name }}" "${{ needs.setup.outputs.version }}"
 
   publish-docker-hub:
     name: Publish to Docker Hub

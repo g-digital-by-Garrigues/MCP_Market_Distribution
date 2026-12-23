@@ -391,7 +391,9 @@ export async function publishMcpRegistry(
         error: {
           message: `mcp-publisher publish --dry-run exited ${preflight.exitCode}: ${preflight.stderr.trim().slice(0, 400)}`,
           cause: classifyRegistryFailure(preflight.stderr),
-          action: `Open pending-to-publish/${input.mcp_name}/server.json and fix the reported issue. Layer 1 (Story 2.2) should normally catch these — file an issue if this fired without Layer 1 also failing.`,
+          action: isNotOnNpmYet(preflight.stderr)
+            ? remediationForRegistryFailure(preflight.stderr, input.mcp_name)
+            : `Open pending-to-publish/${input.mcp_name}/server.json and fix the reported issue. Layer 1 (Story 2.2) should normally catch these — file an issue if this fired without Layer 1 also failing.`,
         },
       });
     }
@@ -507,7 +509,15 @@ function isDuplicateVersionError(stderr: string): boolean {
   );
 }
 
+function isNotOnNpmYet(stderr: string): boolean {
+  return /NPM package .* exists, but version .* was not found/i.test(stderr);
+}
+
 function classifyRegistryFailure(stderr: string): string {
+  // Before the schema test: npm's delay comes back as "registry validation failed".
+  if (isNotOnNpmYet(stderr)) {
+    return 'npm does not serve this version yet, and the registry reads it from there. server.json is not the problem.';
+  }
   if (/schema|validation/i.test(stderr)) {
     return 'server.json does not conform to the registry schema.';
   }
@@ -527,6 +537,9 @@ function classifyRegistryFailure(stderr: string): string {
 }
 
 function remediationForRegistryFailure(stderr: string, mcpName: string): string {
+  if (isNotOnNpmYet(stderr)) {
+    return 'Wait until `npm view <package>@<version>` answers, then /retry-publish?step=mcp-publisher.';
+  }
   if (/mcpName|ownership/i.test(stderr)) {
     return `Add a top-level "mcpName" field to pending-to-publish/${mcpName}/package.json that matches server.json#name, then re-run /retry-publish?step=mcp-publisher.`;
   }

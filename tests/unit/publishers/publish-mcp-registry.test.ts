@@ -261,6 +261,35 @@ describe('publishMcpRegistry', () => {
     });
   });
 
+  it('npm does not serve the version yet → the cause says so, and does not blame server.json', async () => {
+    await withRepoRoot(async ({ repoRoot, packageDir }) => {
+      const probeExec = fakeProbe([
+        { stdout: `${JSON.stringify({ servers: [] })}\n200`, stderr: '', exitCode: 0 },
+      ]);
+      const { exec } = fakeExec([
+        { exitCode: 0 },                                            // login
+        { exitCode: 1, stderr: `registry validation failed for package 0 (@g-digital/mcp-x): NPM package '@g-digital/mcp-x' exists, but version '1.0.0' was not found (status: 404).` },
+      ]);
+
+      const output = await publishMcpRegistry(
+        {
+          mcp_name: 'ead-factory',
+          version: '1.0.0',
+          pipeline_run_id: 'run-7',
+          dry_run: false,
+          package_dir: packageDir,
+          repo_root: repoRoot,
+        },
+        { exec, probeExec, logger: silentLogger, env: {} },
+      );
+
+      expect(output.status).toBe('failed');
+      expect(output.error?.message).toContain('publish --dry-run exited 1');
+      expect(output.error?.cause).toContain('npm does not serve this version yet');
+      expect(output.error?.action).toContain('Wait until');
+    });
+  });
+
   it('REGRESSION dry-run #25858xxx: package-not-found 404 in dry-run preflight → status=succeeded (npm not published yet is expected)', async () => {
     await withRepoRoot(async ({ repoRoot, packageDir }) => {
       const probeExec = fakeProbe([
