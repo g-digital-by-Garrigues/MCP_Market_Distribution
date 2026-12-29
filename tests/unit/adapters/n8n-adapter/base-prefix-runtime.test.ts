@@ -161,4 +161,20 @@ describe('the per-manager base path, run from the node the generator renders', (
       `${BASE_URL}/api/v1/private/signature-requests/s-1/certificate`,
     ]);
   });
+
+  // evidence_upload_url_create ends in _create, but its ID is the one of an evidence that
+  // exists already: making one up would ask the API for a record nobody has.
+  it('makes up an empty ID for a _create, never one that is part of the URL', async () => {
+    const finish = op('evidence_upload_url_create', 'POST', '/evidences/{id}/upload-url');
+    const create = op('evidence_create', 'POST', '/evidences');
+    create.properties = [{ name: 'id', displayName: 'ID', type: 'string', default: '', showForOperation: 'evidence_create' }];
+    const source = await render(spec({ operations: [finish, create], operationBasePrefix: undefined }));
+
+    await expect(requestsOf(source, { operation: finish.name, id: '' })).rejects.toThrow(/id/);
+    const { requests } = await requestsOf(source, { operation: finish.name, id: 'e-1' });
+    expect(requests.map((r) => r.url)).toEqual([`${BASE_URL}/evidences/e-1/upload-url`]);
+
+    const { out } = await requestsOf(source, { operation: create.name, id: '' });
+    expect(out[0]!.json['id']).toMatch(/^[0-9a-f-]{36}$/);
+  });
 });

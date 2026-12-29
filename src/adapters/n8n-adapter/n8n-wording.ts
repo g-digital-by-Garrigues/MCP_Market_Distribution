@@ -218,6 +218,10 @@ export interface AbsentInputMention {
  * its operations and of their fields, searched for the names in `absentInputs` as whole
  * identifiers. An operation that has a field of that name is not searched for it — an
  * input name is only unique within its operation.
+ *
+ * A name that is also a plain word (`file`) counts only written as code, in backticks,
+ * which is how generation's descriptions name an input: "UUID of the case file" offers
+ * nothing. A name no sentence has by chance (`fileUrl`) counts either way.
  */
 export function absentInputMentions(
   operations: readonly N8nOperationSpec[],
@@ -229,7 +233,7 @@ export function absentInputMentions(
     const fields = [...op.properties, ...(op.additionalFields ?? [])];
     const searched = names.filter((n) => !fields.some((f) => f.name === n));
     const named = (text: string | undefined): string[] =>
-      text === undefined ? [] : searched.filter((n) => new RegExp(`(?<![A-Za-z0-9_])${n}(?![A-Za-z0-9_])`).test(text));
+      text === undefined ? [] : searched.filter((n) => inputNameRe(n).test(text));
     for (const input of named(op.description)) mentions.push({ operation: op.name, input });
     for (const field of fields) {
       const texts = [field.description, ...(field.options ?? []).map((o) => o.description)];
@@ -237,4 +241,10 @@ export function absentInputMentions(
     }
   }
   return mentions;
+}
+
+function inputNameRe(name: string): RegExp {
+  return /^[a-z]+$/.test(name)
+    ? new RegExp(`\`${name}\``)
+    : new RegExp(`(?<![A-Za-z0-9_])${name}(?![A-Za-z0-9_])`);
 }

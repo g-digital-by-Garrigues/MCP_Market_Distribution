@@ -10,14 +10,19 @@ import {
 // file url".
 describe('PRODUCT_SERVER_ONLY_INPUTS (inputs only the server acts on)', () => {
   for (const product of ['gocertius', 'ead-enterprise-suite']) {
-    it(`${product}: fileUrl is left out of the two operations that had it, each with its reason`, () => {
+    it(`${product}: exactly these inputs are left out, each with its reason`, () => {
       const byOperation = PRODUCT_SERVER_ONLY_INPUTS[product]!;
-      expect(Object.keys(byOperation).sort()).toEqual(['evidence_create', 'signature_request_add_document']);
+      expect(Object.fromEntries(Object.entries(byOperation).map(([op, inputs]) => [op, Object.keys(inputs)]))).toEqual({
+        evidence_create: ['fileUrl'],
+        evidence_upload_url_create: ['file'],
+        signature_request_add_document: ['fileUrl'],
+      });
+      // The reason is a sentence about what the server does, not a label.
       for (const inputs of Object.values(byOperation)) {
-        expect(Object.keys(inputs)).toEqual(['fileUrl']);
-        // The reason is a sentence about what the server does, not a label.
-        expect(inputs.fileUrl).toMatch(/the server downloads the file/);
-        expect(inputs.fileUrl).toMatch(/does not take it/);
+        for (const reason of Object.values(inputs)) {
+          expect(reason).toMatch(/^the server (downloads|uploads) the file/);
+          expect(reason).toMatch(/the REST call .*(does not take it|takes only)/);
+        }
       }
     });
   }

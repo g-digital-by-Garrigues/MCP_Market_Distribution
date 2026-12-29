@@ -374,6 +374,10 @@ export async function generateN8nNode(opts: GenerateN8nNodeOptions): Promise<Gen
   // derived here, so the spec keeps describing WHAT the node offers and not how
   // n8n's versioning is spelled.
   const nodeContext = {
+    // nodeGeneratesId: only a node that has such an operation carries the check.
+    createWithIdInPath: spec.operations.some(
+      (op) => /_(create|add)$/.test(op.name) && op.httpUrlTemplate.includes('{id}'),
+    ),
     ...spec,
     ...buildNodeVersionView(spec),
     operationsByBasePrefix: groupByBasePrefix(spec.operationBasePrefix),
