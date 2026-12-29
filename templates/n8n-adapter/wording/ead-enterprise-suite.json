@@ -46,7 +46,7 @@
       ]
     },
     "evidence_create": {
-      "find": " Or pass `fileUrl` (public HTTPS, no redirects, max 1 GiB) and this tool downloads and uploads the file for you.",
+      "find": " Or pass `fileUrl` (public HTTPS, no redirects, max 1 GiB): the tool downloads the file, refuses before registering anything if it does not match `hash`, and uploads it.",
       "replace": "",
       "absent_property": [
         "fileUrl"
@@ -55,6 +55,13 @@
     "evidence_delete": {
       "find": "Irreversible from the MCP.",
       "replace": "Irreversible from this connector."
+    },
+    "evidence_upload_url_create": {
+      "find": " With `file`, uploads it and returns uploaded:true. Without it, returns a new uploadFileUrl and its expiration:",
+      "replace": " Returns a new uploadFileUrl and its expiration:",
+      "absent_property": [
+        "file"
+      ]
     },
     "large_evidence_upload_cancel": {
       "find": "(large_evidence_upload → uploadId, or the ID you gave large_evidence_upload_initiate)",

@@ -343,11 +343,13 @@ export class {{className}} implements INodeType {
         // build its own lookup URL after `url` has already been substituted.
         const pathParamValues: IDataObject = {};
         const isCreateOrAdd = operation.endsWith('_create') || operation.endsWith('_add');
-        let generatedId: string | undefined;
+{{#if createWithIdInPath}}        // An id in the URL names something that exists: it is never made up.
+        const idInPath = meta.urlTemplate.includes('{id}');
+{{/if}}        let generatedId: string | undefined;
         for (const propName of propsForOp) {
           let val = this.getNodeParameter(propName, i);
           // Auto-generate UUID for 'id' in _create/_add BEFORE the skip check
-          if (propName === 'id' && isCreateOrAdd && (val === '' || val === null || val === undefined)) {
+          if (propName === 'id' && isCreateOrAdd{{#if createWithIdInPath}} && !idInPath{{/if}} && (val === '' || val === null || val === undefined)) {
             val = randomUUID();
             generatedId = val as string;
           }

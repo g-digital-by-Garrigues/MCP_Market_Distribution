@@ -252,6 +252,7 @@ describe('applyN8nWording', () => {
       'dossier_list_by_user',
       'evidence_create',
       'evidence_delete',
+      'evidence_upload_url_create',
       'notification_request_list',
       'profile_get',
       'session_login',
@@ -266,10 +267,11 @@ describe('applyN8nWording', () => {
     expect(
       entriesOf(goc).filter((e) => e.absent === undefined && e.absent_property === undefined).map((e) => e.name).sort(),
     ).toEqual(['evidence_delete', 'session_login']);
-    // `fileUrl`: the server uploads the file itself; the node leaves the input out and
-    // its two operations stop offering it.
+    // `fileUrl` and `file`: the server uploads the file itself; the node leaves the input
+    // out and its operations stop offering it.
     expect(entriesOf(goc).filter((e) => e.absent_property !== undefined).map((e) => [e.name, e.absent_property])).toEqual([
       ['evidence_create', ['fileUrl']],
+      ['evidence_upload_url_create', ['file']],
       ['signature_request_add_document', ['fileUrl']],
       ['signature_request_add_document', ['fileUrl']],
     ]);
@@ -375,6 +377,14 @@ describe('absentInputMentions', () => {
     const texts = [op('a', 'Returns uploadFileUrl.'), op('b', 'See fileUrls and my_fileUrl.')];
     expect(absentInputMentions(texts, ['fileUrl'])).toEqual([]);
     expect(absentInputMentions([op('a', 'Pass fileUrl.')], [])).toEqual([]);
+  });
+
+  it('counts a name that is also a plain word only where it is written as code', () => {
+    const texts = [
+      op('evidence_upload_url_create', 'Finishes the upload. With `file`, uploads it.'),
+      op('case_file_get', 'Returns the case file. Its file name stays.'),
+    ];
+    expect(absentInputMentions(texts, ['file'])).toEqual([{ operation: 'evidence_upload_url_create', input: 'file' }]);
   });
 });
 

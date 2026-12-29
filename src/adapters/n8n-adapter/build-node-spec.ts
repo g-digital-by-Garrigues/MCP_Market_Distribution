@@ -525,6 +525,20 @@ type FieldPatch = {
   required?: boolean;
 };
 
+/**
+ * Whether the node makes up the `id` of this operation when it is left empty: it does
+ * for `_create` / `_add`, unless the id is part of the URL. There it names something
+ * that exists already (`evidence_upload_url_create`), and a new UUID would ask the API
+ * for a record nobody has. templates/n8n-adapter/node.ts.hbs applies the same rule.
+ */
+export function nodeGeneratesId(operation: string, urlTemplate: string): boolean {
+  return /_(create|add)$/.test(operation) && !urlTemplate.includes('{id}');
+}
+
+// Until 2026-12-29 the "leave it empty" text went on every `id`, also on the ones the
+// node never fills in (evidence_get, evidence_delete…).
+const OWN_ID_DESCRIPTION = 'UUID of the record. Fill it in: the node does not generate it for this operation.';
+
 // Generic defaults applied to all adapters.
 const FIELD_DEFAULTS: Record<string, FieldPatch> = {
   id: {
@@ -822,12 +836,20 @@ export const PRODUCT_EXCLUDED_FIELDS: Record<string, ReadonlySet<string>> = {
 // reading the node and the backend (no `fileUrl` anywhere in g-certius-back; its body
 // validation accepts unknown properties). Hugo: "quita el campo file url".
 //
+// `file` (same two products; evidence_upload_url_create, new in generation's `0db82de`,
+// 2026-12-29): with it the server's tool asks for the upload URL and PUTs the file to it.
+// The REST call answers with the URL and nothing else, so in the node the workflow does
+// the PUT, as after evidence_create. Never published as a field.
+//
 // Not versioned, unlike a retired operation: a saved workflow that carries a value for
 // the field made, and makes, the same request as far as the backend is concerned.
 export const PRODUCT_SERVER_ONLY_INPUTS: Record<string, Readonly<Record<string, Readonly<Record<string, string>>>>> = {
   gocertius: {
     evidence_create: {
       fileUrl: 'the server downloads the file and uploads it itself; the REST call (POST /evidences) does not take it',
+    },
+    evidence_upload_url_create: {
+      file: 'the server uploads the file itself with the URL it gets; the REST call takes only fileName and hash',
     },
     signature_request_add_document: {
       fileUrl: 'the server downloads the file, checks its hash and uploads it itself; the REST call does not take it',
@@ -836,6 +858,9 @@ export const PRODUCT_SERVER_ONLY_INPUTS: Record<string, Readonly<Record<string, 
   'ead-enterprise-suite': {
     evidence_create: {
       fileUrl: 'the server downloads the file and uploads it itself; the REST call (POST /evidences) does not take it',
+    },
+    evidence_upload_url_create: {
+      file: 'the server uploads the file itself with the URL it gets; the REST call takes only fileName and hash',
     },
     signature_request_add_document: {
       fileUrl: 'the server downloads the file, checks its hash and uploads it itself; the REST call does not take it',
@@ -1115,6 +1140,9 @@ function buildOperation(
     .filter((p) => !excludedFields?.has(p.name) && !(p.name in serverOnly))
     .map((p) => {
       const patch: FieldPatch = { ...FIELD_DEFAULTS[p.name], ...productOverrides[p.name] };
+      if (p.name === 'id' && !nodeGeneratesId(tool.name, urlTemplate)) {
+        patch.description = p.description || OWN_ID_DESCRIPTION;
+      }
       if (Object.keys(patch).length === 0) return p;
       return {
         ...p,
