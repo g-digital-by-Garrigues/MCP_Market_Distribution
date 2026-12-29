@@ -1,0 +1,89 @@
+{
+  "mcp_name": "ead-enterprise-suite",
+  "started_at": "2026-12-29T23:26:31.563Z",
+  "status": "complete",
+  "targets": {
+    "cline": {
+      "attempts": [
+        {
+          "at": "2026-12-29T23:26:31.563Z",
+          "attempt": 1,
+          "duration_ms": 2512,
+          "pipeline_run_id": "52635566262-1",
+          "status": "succeeded",
+          "target_url": "https://github.com/cline/mcp-marketplace/issues/1642"
+        }
+      ],
+      "last_attempt_at": "2026-12-29T23:26:31.563Z",
+      "status": "succeeded",
+      "target_url": "https://github.com/cline/mcp-marketplace/issues/1642",
+      "version_published": "3.1.0"
+    },
+    "docker-hub": {
+      "attempts": [
+        {
+          "at": "2026-12-29T23:26:31.563Z",
+          "attempt": 1,
+          "duration_ms": 110501,
+          "pipeline_run_id": "52635566262-1",
+          "status": "succeeded",
+          "target_url": "https://hub.docker.com/r/gdigital/ead-enterprise-suite"
+        }
+      ],
+      "last_attempt_at": "2026-12-29T23:26:31.563Z",
+      "status": "succeeded",
+      "target_url": "https://hub.docker.com/r/gdigital/ead-enterprise-suite",
+      "version_published": "3.1.0"
+    },
+    "mcp-publisher": {
+      "attempts": [
+        {
+          "at": "2026-12-29T23:26:31.563Z",
+          "attempt": 1,
+          "duration_ms": 1460,
+          "pipeline_run_id": "52635566262-1",
+          "status": "skipped",
+          "target_url": "https://registry.modelcontextprotocol.io/v0/servers/io.github.g-digital-by-Garrigues/ead-enterprise-suite"
+        }
+      ],
+      "last_attempt_at": "2026-12-29T23:26:31.563Z",
+      "status": "skipped",
+      "target_url": "https://registry.modelcontextprotocol.io/v0/servers/io.github.g-digital-by-Garrigues/ead-enterprise-suite",
+      "version_published": "3.1.0"
+    },
+    "mcpso": {
+      "attempts": [
+        {
+          "at": "2026-12-29T23:26:31.563Z",
+          "attempt": 1,
+          "duration_ms": 2252,
+          "pipeline_run_id": "52635566262-1",
+          "status": "succeeded",
+          "target_url": "https://github.com/chatmcp/mcpso/issues/11016"
+        }
+      ],
+      "last_attempt_at": "2026-12-29T23:26:31.563Z",
+      "status": "succeeded",
+      "target_url": "https://github.com/chatmcp/mcpso/issues/11016",
+      "version_published": "3.1.0"
+    },
+    "npm": {
+      "attempts": [
+        {
+          "at": "2026-12-29T23:26:31.563Z",
+          "attempt": 1,
+          "duration_ms": 7818,
+          "pipeline_run_id": "52635566262-1",
+          "status": "succeeded",
+          "target_url": "https://www.npmjs.com/package/@g-digital/mcp-ead-enterprise-suite/v/3.1.0"
+        }
+      ],
+      "last_attempt_at": "2026-12-29T23:26:31.563Z",
+      "status": "succeeded",
+      "target_url": "https://www.npmjs.com/package/@g-digital/mcp-ead-enterprise-suite/v/3.1.0",
+      "version_published": "3.1.0"
+    }
+  },
+  "updated_at": "2026-12-29T23:26:31.563Z",
+  "version": "3.1.0"
+}
