@@ -67,6 +67,22 @@
       "target_url": "https://github.com/chatmcp/mcpso/issues/11014",
       "version_published": "1.7.1"
     },
+    "n8n": {
+      "attempts": [
+        {
+          "at": "2026-12-29T23:33:52.392Z",
+          "attempt": 1,
+          "duration_ms": 34184,
+          "pipeline_run_id": "52636781179-1",
+          "status": "succeeded",
+          "target_url": "https://www.npmjs.com/package/@g-digital/n8n-nodes-ead-factory/v/1.7.1"
+        }
+      ],
+      "last_attempt_at": "2026-12-29T23:33:52.392Z",
+      "status": "succeeded",
+      "target_url": "https://www.npmjs.com/package/@g-digital/n8n-nodes-ead-factory/v/1.7.1",
+      "version_published": "1.7.1"
+    },
     "npm": {
       "attempts": [
         {
@@ -84,6 +100,6 @@
       "version_published": "1.7.1"
     }
   },
-  "updated_at": "2026-12-29T23:25:49.474Z",
+  "updated_at": "2026-12-29T23:33:52.392Z",
   "version": "1.7.1"
 }
